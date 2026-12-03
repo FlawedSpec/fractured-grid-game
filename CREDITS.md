@@ -4,3 +4,5 @@
 - **Animations (idle, walk, run):** Universal Animation Library (Standard) by Quaternius, **CC0 1.0**, https://quaternius.com/packs/universalanimationlibrary.html . Used as VRMA clips converted by sanamiy/open-vrma (conversion CC0, tool MIT): https://huggingface.co/datasets/Sanami/open-vrma (`quaternius/ual1/Idle_Loop.vrma`, `Walk_Loop.vrma`, `Jog_Fwd_Loop.vrma`). Appreciated credit: "Animations by Quaternius (https://quaternius.com/)".
 - **Libraries:** three.js (MIT), @pixiv/three-vrm and @pixiv/three-vrm-animation 3.5.5 (MIT), loaded from jsDelivr.
 - **Sky and floor:** Poly Haven CC0, see NOTES.md session 6 (Qwantani Night Puresky HDRI, Large Floor Tiles 02).
+
+- **Session 9 attachments:** armor shells, pauldron rings and the head module are procedural three.js meshes (no new assets). The restyle recolors the CC0 Vita textures only; no official art is copied into the repo.

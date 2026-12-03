@@ -133,6 +133,7 @@ applyCustomLook(customFigure, initialLook);
 characterRoot.add(customFigure);
 customFigure.visible = false;
 
+let echoVrmFailed = false;
 let echoVrm = null; /* skinned ECHO-7, set once loaded */
 const echoFigure = () => echoVrm || echo7;
 let currentVrm = null;
@@ -254,7 +255,7 @@ const characterButtons = [...document.querySelectorAll(".character-button")];
 function setSelectedCharacter(character) {
   selectedCharacter = character;
   const showingCustom = character === "create";
-  echo7.visible = !showingCustom && !echoVrm;
+  echo7.visible = !showingCustom && !echoVrm && echoVrmFailed;
   if (echoVrm) echoVrm.visible = !showingCustom;
   customFigure.visible = showingCustom;
   if (vrmWrapper) vrmWrapper.visible = false;
@@ -358,7 +359,7 @@ loadEcho7Vrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderP
   window.__echoVrm = group;
   if (!world.isActive()) setSelectedCharacter(selectedCharacter);
   else group.visible = false;
-}).catch((error) => console.warn("Skinned ECHO-7 failed to load; keeping the built-in model.", error));
+}).catch((error) => { console.warn("Skinned ECHO-7 failed to load; keeping the built-in model.", error); echoVrmFailed = true; if (!world.isActive()) setSelectedCharacter(selectedCharacter); });
 const clock = new THREE.Clock();
 const initialY = characterRoot.position.y;
 function resize() {

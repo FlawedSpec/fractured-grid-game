@@ -48,7 +48,7 @@ def skin(img):
     cool = (h > 0.42) & (h < 0.72)
     dark = v < 0.62
     # skin -> pale lavender
-    h2 = np.where(warm, LAV, h); s2 = np.where(warm, s * 0.42, s); v2 = np.where(warm, np.minimum(1, v * 0.98 + 0.02), v)
+    h2 = np.where(warm, LAV, h); s2 = np.where(warm, 0.26 + s * 0.22, s); v2 = np.where(warm, np.minimum(1, v * 0.86 + 0.02), v)
     # suit / glow (cool hues) -> black suit with violet glow
     glow = cool & (v >= 0.62)
     suit = cool & dark
@@ -59,7 +59,16 @@ def skin(img):
     return from_hsv(h2, s2, v2, al)
 
 def cloth(img):
-    return skin(img)
+    # armor top: navy -> pearl white, cyan glow -> electric violet
+    h, s, v, al = hsv(img)
+    cool = (h > 0.42) & (h < 0.72)
+    glow = cool & (v >= 0.62) & (s > 0.25)
+    pale = cool & (v >= 0.62) & (s <= 0.25)
+    body = cool & (v < 0.62)
+    h2 = np.where(cool, VIOLET, h)
+    s2 = np.where(glow, np.minimum(1, s * 0.9 + 0.2), np.where(body, 0.07 + s * 0.12, np.where(pale, 0.10, s)))
+    v2 = np.where(body, 0.80 + v * 0.30, np.where(pale, 1.0, v))
+    return from_hsv(h2, s2, np.minimum(v2, 1), al)
 
 def iris(img):
     h, s, v, al = hsv(img)
