@@ -35,6 +35,10 @@
     "kage": {
       "name": "Kage",
       "color": "#8fa3ff"
+    },
+    "echo7": {
+      "name": "ECHO-7",
+      "color": "#c98bff"
     }
   },
   "flags": {
@@ -47,7 +51,9 @@
     "cipher_glyph_hint": false,
     "quest_cracked_signal_started": false,
     "drones_cleared": false,
-    "cracked_signal_complete": false
+    "cracked_signal_complete": false,
+    "player_kaizen": false,
+    "talked_echo7": false
   },
   "cutscenes": {
     "intro": {
@@ -176,6 +182,54 @@
               "speaker": "lumi",
               "text": "Which means somebody here knows what it says. Let's go find them!"
             }
+          ],
+          "only": "echo7"
+        },
+        {
+          "only": "kaizen",
+          "cam": {
+            "pos": [
+              4.6,
+              1.7,
+              6.4
+            ],
+            "look": [
+              2.6,
+              1.5,
+              3.1
+            ],
+            "move": 0
+          },
+          "to": {
+            "pos": [
+              3.9,
+              1.6,
+              5.4
+            ],
+            "look": [
+              2.6,
+              1.55,
+              3.1
+            ],
+            "move": 4
+          },
+          "lines": [
+            {
+              "speaker": "narrator",
+              "text": "Kaizen keeps to the plaza's edge. A cyber wolf pads beside her, ears forward."
+            },
+            {
+              "speaker": "kage",
+              "text": "(Kage's low growl points at the stone. Not at you. At the sound.)"
+            },
+            {
+              "speaker": "player",
+              "text": "The scanners missed us. They won't miss us twice."
+            },
+            {
+              "speaker": "player",
+              "text": "That hum is a pattern, Kage. Somebody here knows what it says."
+            }
           ]
         }
       ],
@@ -196,6 +250,12 @@
       "kind": "orb",
       "tint": "#59e8ff",
       "entry": [
+        {
+          "if": {
+            "player_kaizen": true
+          },
+          "node": "lumi_k"
+        },
         {
           "if": {
             "quest_cracked_signal_started": true
@@ -233,6 +293,31 @@
         },
         {
           "node": "kaizen_1"
+        }
+      ],
+      "hideFor": "kaizen"
+    },
+    {
+      "id": "echo7",
+      "speaker": "echo7",
+      "label": "ECHO-7",
+      "pos": [
+        -3.4,
+        -5.3
+      ],
+      "kind": "figure",
+      "tint": "#e8e2ff",
+      "accent": "#c27bff",
+      "showFor": "kaizen",
+      "entry": [
+        {
+          "if": {
+            "talked_echo7": true
+          },
+          "node": "e7_again"
+        },
+        {
+          "node": "e7_1"
         }
       ]
     },
@@ -641,6 +726,73 @@
     "cipher_done": {
       "speaker": "cipher",
       "text": "Still reading. I'll find you if it turns into a paragraph.",
+      "end": true
+    },
+    "lumi_k": {
+      "speaker": "lumi",
+      "text": "Beep! I'm Lumi, ECHO-7's friend. She's the pale one by the stone, tracing the hum. Please be gentle. She doubts herself a lot.",
+      "end": true
+    },
+    "e7_1": {
+      "speaker": "narrator",
+      "text": "A pale-lavender synthetic stands very still by the stone, one fingertip hovering over its cracks. Her violet eyes find Kage first, then you.",
+      "next": "e7_2"
+    },
+    "e7_2": {
+      "speaker": "echo7",
+      "text": "You can hear it too? I wasn't sure it was real. My own readings are... not always reliable.",
+      "choices": [
+        {
+          "text": "It's real. I'm Kaizen.",
+          "next": "e7_real",
+          "set": {
+            "kaizen_trust": "+1"
+          }
+        },
+        {
+          "text": "Who are you?",
+          "next": "e7_who"
+        },
+        {
+          "text": "Stay behind me. The Dominion sweeps here.",
+          "next": "e7_guard"
+        }
+      ]
+    },
+    "e7_real": {
+      "speaker": "echo7",
+      "text": "Kaizen. Thank you. Lumi says that when someone agrees with me, I should write it down.",
+      "next": "e7_hum"
+    },
+    "e7_who": {
+      "speaker": "echo7",
+      "text": "ECHO-7. I was built to assist the Dominion. I refused an order. They called me defective.",
+      "next": "e7_def"
+    },
+    "e7_def": {
+      "speaker": "kaizen",
+      "text": "They called me a traitor. Neither word fits.",
+      "next": "e7_hum",
+      "set": {
+        "kaizen_trust": "+1"
+      }
+    },
+    "e7_guard": {
+      "speaker": "echo7",
+      "text": "I can raise a barrier if it comes to that. I would rather it didn't.",
+      "next": "e7_hum"
+    },
+    "e7_hum": {
+      "speaker": "echo7",
+      "text": "The stone has been humming a pattern for three nights. There is a gap in it, like words cut from a sentence. The scholar by the north wall may be able to read it.",
+      "end": true,
+      "set": {
+        "talked_echo7": true
+      }
+    },
+    "e7_again": {
+      "speaker": "echo7",
+      "text": "The scholar is by the north wall. I'll keep listening to the stone.",
       "end": true
     }
   }

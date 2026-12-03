@@ -5,7 +5,7 @@
    `player` is the Object3D that world.js moves (characterRoot). Events out (onEvent):
      hit {enemy,damage}, defeat {enemy,id}, playerHit {damage,hp}, playerDown, perfectDodge, special {power}
    Powers and enemies are data: add to POWERS / ENEMIES or call registerPower / registerEnemy. */
-import { injectStyles, el, isTouchDevice, getActionCluster, makeButton } from "./hudkit.js";
+import { injectStyles, el, isTouchDevice, getActionCluster, makeButton, ICONS } from "./hudkit.js";
 
 /* ---------------- data ---------------- */
 export const ENEMIES = {
@@ -19,9 +19,9 @@ export function registerEnemy(id, def) { ENEMIES[id] = def; }
 
 /* Player strikes: all characters share the combo shape; a power def may override `combo`. */
 export const DEFAULT_COMBO = [
-  { name: "Pulse Palm", dur: 0.34, hitAt: 0.1, damage: 12, range: 2.0, arc: 2.2, knock: 4.5, lunge: 0.7, shape: "arc", flip: 1 },
-  { name: "Back Sweep", dur: 0.34, hitAt: 0.1, damage: 12, range: 2.1, arc: 2.5, knock: 5, lunge: 0.7, shape: "arc", flip: -1 },
-  { name: "Aegis Slam", dur: 0.55, hitAt: 0.22, damage: 20, range: 2.5, arc: Math.PI * 2, knock: 9, lunge: 0.3, shape: "ring", flip: 1 }
+  { name: "Pulse Palm", anim: "jab", dur: 0.38, hitAt: 0.13, damage: 12, range: 2.0, arc: 2.2, knock: 4.5, lunge: 0.7, shape: "arc", flip: 1 },
+  { name: "Back Sweep", anim: "cross", dur: 0.4, hitAt: 0.15, damage: 12, range: 2.1, arc: 2.5, knock: 5, lunge: 0.7, shape: "arc", flip: -1 },
+  { name: "Aegis Slam", anim: "hook", dur: 0.6, hitAt: 0.26, damage: 20, range: 2.5, arc: Math.PI * 2, knock: 9, lunge: 0.3, shape: "ring", flip: 1 }
 ];
 
 /* ECHO-7 canon: synthetic humanoid, weapon = defensive energy shields, abilities = energy barriers, system
@@ -35,7 +35,8 @@ export const POWERS = {
     cost: 40, cooldown: 8, kind: "barrier", duration: 3.5, radius: 2.2, push: 5,
     pulse: { radius: 4.8, damage: 22, perAbsorb: 6, stun: 2.4, knock: 8 },
     colors: { main: "#b84cff", accent: "#48e8ec" },
-    companion: { name: "Lumi", color: "#48e8ec" }
+    companion: { name: "Lumi", color: "#48e8ec" },
+    anim: { dodge: "roll", power: "shield", hit: "hit", down: "down", getup: "getup" }
   }
 };
 export function registerPower(characterId, def) { POWERS[characterId] = def; }
@@ -107,13 +108,14 @@ export const POWER_KINDS = {
 /* ---------------- module ---------------- */
 export function createCombat({
   scene, THREE, camera, player, ui = {}, onEvent = () => {}, character = "echo7", collides = () => false,
-  setFacing = null, toonGradient = null, bounds = 14.1, canvas = null, respawn = { x: 2.6, z: 3.1 }
+  setFacing = null, toonGradient = null, bounds = 14.1, canvas = null, respawn = { x: 2.6, z: 3.1 }, animator = () => null
 }) {
   injectStyles();
   const touch = isTouchDevice();
   let active = false, disposed = false, time = 0;
   let powerDef = POWERS[character] || POWERS.echo7;
-  const COMBO = powerDef.combo || DEFAULT_COMBO;
+  let COMBO = powerDef.combo || DEFAULT_COMBO;
+  const animFx = () => { try { return animator()?.fx || null; } catch { return null; } };
 
   /* ---- shared GPU resources ---- */
   const owned = [];
@@ -194,7 +196,12 @@ export function createCombat({
     hurt: (e, dmg, from, knock, stun) => hurtEnemy(e, dmg, from, knock, stun),
     spark: (pos, color, n, speed) => spark(pos, color, n, speed),
     shockwave: (pos, radius, color) => shockwave(pos, radius, color),
-    cameraKick: (v) => { kick = Math.max(kick, v); }
+    cameraKick: (v) => { kick = Math.max(kick, v); },
+    collides: (x, z) => collides(x, z),
+    facing: () => facingVec().clone(),
+    move: (dx, dz) => pushPlayer(dx, dz),
+    decoy: (x, z, life) => { P.decoy = { x, z, t: life }; },
+    stunNear: (pos, radius, secs) => { for (const e of enemies) if (e.state !== "dying" && Math.hypot(e.x - pos.x, e.z - pos.z) < radius) { e.stun = Math.max(e.stun, secs); e.state = "stunned"; e.attacking = false; } }
   };
 
   function addFx(obj, life, update) {
@@ -361,7 +368,8 @@ export function createCombat({
   function updateEnemy(e, dt) {
     const def = e.def, m = e.m;
     e.spawnT = Math.min(1, e.spawnT + dt * 3);
-    const px = player.position.x, pz = player.position.z;
+    const tgt = P.decoy && P.decoy.t > 0 ? P.decoy : player.position;
+    const px = tgt.x, pz = tgt.z;
     let dx = px - e.x, dz = pz - e.z;
     let dist = Math.hypot(dx, dz) || 0.001;
     dx /= dist; dz /= dist;
@@ -398,7 +406,7 @@ export function createCombat({
       } else if (e.state === "strike") {
         e.t -= dt;
         moveEntity(e, e.dir.x * def.strikeSpeed * dt, e.dir.z * def.strikeSpeed * dt);
-        if (!e.hit && Math.hypot(px - e.x, pz - e.z) < def.hitRadius) {
+        if (!e.hit && Math.hypot(player.position.x - e.x, player.position.z - e.z) < def.hitRadius && !(P.decoy && P.decoy.t > 0 && Math.hypot(P.decoy.x - e.x, P.decoy.z - e.z) < def.hitRadius)) {
           e.hit = true;
           playerStruck(def.damage, e);
         }
@@ -498,6 +506,7 @@ export function createCombat({
   function startSwing() {
     P.combo = P.comboWindow > 0 ? (P.combo + 1) % COMBO.length : 0;
     const c = COMBO[P.combo];
+    animFx()?.play(c.anim, { hitAt: c.hitAt });
     P.swing = c; P.atkDur = P.atkT = c.dur; P.atkHit = false; P.queued = false; P.comboWindow = 0;
     const t = nearestEnemy(3.6);
     if (t) face(Math.atan2(t.x - player.position.x, t.z - player.position.z));
@@ -545,6 +554,7 @@ export function createCombat({
   }
   function dodge() {
     if (!active || paused || document.body.classList.contains("story-busy") || P.down > 0 || P.dodgeT > 0 || P.dodgeCD > 0) return;
+    animFx()?.play(powerDef.anim?.dodge, { dur: 0.46 });
     P.dodgeT = 0.24; P.dodgeCD = 0.85; P.iframes = Math.max(P.iframes, 0.4); P.atkT = 0; P.queued = false; P.comboWindow = 0;
     P.facing = player.rotation.y;
     P.dodgeDir.set(Math.sin(P.facing), 0, Math.cos(P.facing));
@@ -563,6 +573,7 @@ export function createCombat({
     P.en -= powerDef.cost; P.specialCD = powerDef.cooldown;
     const kind = POWER_KINDS[powerDef.kind];
     P.power = kind(ctx, powerDef);
+    if (powerDef.anim?.power) animFx()?.play(powerDef.anim.power, { dur: powerDef.anim.powerDur ?? 0.7, start: powerDef.anim.powerStart });
     lumiPulse = 1.5;
     floatText(tmp.set(player.position.x, 2.3, player.position.z), powerDef.name, "");
     onEvent({ type: "special", power: powerDef.id });
@@ -595,7 +606,9 @@ export function createCombat({
     P.atkT = 0; P.queued = false;
     kick = Math.max(kick, 0.2);
     onEvent({ type: "playerHit", damage: dmg, hp: P.hp });
+    if (P.hp > 0 && powerDef.anim?.hit) animFx()?.play(powerDef.anim.hit, { dur: 0.36 });
     if (P.hp <= 0) {
+      if (powerDef.anim?.down) animFx()?.play(powerDef.anim.down, { dur: 1.2, hold: true });
       P.down = 2.2;
       P.power?.cancel?.();
       down.classList.add("on");
@@ -604,6 +617,7 @@ export function createCombat({
     return true;
   }
   function reboot() {
+    if (powerDef.anim?.getup) animFx()?.play(powerDef.anim.getup, { dur: 1.1 });
     P.hp = P.maxHp; P.en = Math.max(P.en, 40); P.down = 0; P.iframes = 2;
     down.classList.remove("on");
     for (const e of enemies) { if (e.state === "dying") continue; e.kx += (e.x - player.position.x) * 2; e.kz += (e.z - player.position.z) * 2; e.stun = 1.2; e.state = "stunned"; }
@@ -645,6 +659,7 @@ export function createCombat({
     time = t ?? time + dt;
     // player timers
     P.iframes = Math.max(0, P.iframes - dt);
+    if (P.decoy) P.decoy.t -= dt;
     P.dodgeCD = Math.max(0, P.dodgeCD - dt);
     P.specialCD = Math.max(0, P.specialCD - dt);
     if (P.atkT > 0) {
@@ -722,7 +737,12 @@ export function createCombat({
   }
   function setCharacter(id) {
     powerDef = POWERS[id] || powerDef;
+    COMBO = powerDef.combo || DEFAULT_COMBO;
+    P.combo = -1; P.comboWindow = 0;
     btnSpecial.querySelector(".lbl").textContent = powerDef.label || "Power";
+    if (powerDef.icon && ICONS[powerDef.icon]) btnSpecial.querySelector("svg")?.replaceWith(Object.assign(document.createElement("span"), { innerHTML: ICONS[powerDef.icon] }).firstElementChild);
+    keysHint.innerHTML = `<kbd>J</kbd>Strike<span></span><kbd>Space</kbd>Dodge<span></span><kbd>${(powerDef.key || "q").toUpperCase()}</kbd>${powerDef.name}`;
+    if (lumi) { root.remove(lumi); lumi = null; buildLumi(); }
   }
   function dispose() {
     disposed = true;

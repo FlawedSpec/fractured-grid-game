@@ -12,3 +12,6 @@
 - **Session 11 plaza details:** procedural three.js props, holograms, Fracture landmark and particles (no new assets).
 
 - **Session 13 quest and combat:** procedural drones, beacons and HUD only (no new assets). Quest data is in src/quests/cracked_signal.json.
+
+- **Session 14 animations (ECHO-7 and Kaizen):** Universal Animation Library (Standard) and Universal Animation Library 2 by Quaternius, **CC0 1.0** (https://quaternius.com/). Converted to VRMA by sanamiy/open-vrma (conversion CC0, tool MIT): https://huggingface.co/datasets/Sanami/open-vrma . Files in `assets/char/`: `Punch_Jab`, `Punch_Cross`, `Roll`, `Hit_Chest`, `Death01` (quaternius/ual1) and `Melee_Hook`, `LayToIdle`, `Shield_OneShot`, `Sword_Regular_A`, `Sword_Regular_B`, `Sword_Regular_C` (quaternius/ual2). Credit text: "Animations by Quaternius (https://quaternius.com/), CC0 1.0".
+- **Kaizen base model:** the same CC0 "Vita" VRoid beta sample (pixiv Inc.) as ECHO-7, restyled by `tools/make_kaizen_vrm.py` (skin, hair and clothing recolors only). Her blade, armor shells, cape and glitch cubes are procedural three.js meshes (no new assets). Her hair is Vita's own hair mesh recolored; a VRoid pass is planned.

@@ -4,6 +4,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip } from "@pixiv/three-vrm-animation";
 import { loadEcho7Vrm } from "./echo7vrm.js";
+import { loadKaizenVrm } from "./kaizenvrm.js";
+import "./kaizenpower.js";
 import { createEcho7 } from "./echo7.js";
 import {
   DEFAULT_CUSTOM_LOOK, HAIR_COLOR_PRESETS, HAIRSTYLE_PRESETS, SKIN_TONE_PRESETS,
@@ -139,6 +141,18 @@ customFigure.visible = false;
 let echoVrmFailed = false;
 let echoVrm = null; /* skinned ECHO-7, set once loaded */
 const echoFigure = () => echoVrm || echo7;
+let kaizenVrm = null; /* skinned Kaizen, loaded on first use */
+let kaizenLoading = null;
+const vrmDeps = { THREE, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip };
+function ensureKaizen() {
+  kaizenLoading ||= loadKaizenVrm(vrmDeps).then((group) => {
+    kaizenVrm = group; group.visible = false; characterRoot.add(group); window.__kaizenVrm = group;
+    if (!world.isActive()) setSelectedCharacter(selectedCharacter);
+    return group;
+  }).catch((error) => { console.warn("Kaizen failed to load", error); kaizenLoading = null; return null; });
+  return kaizenLoading;
+}
+const currentFigure = () => selectedCharacter === "create" ? customFigure : selectedCharacter === "kaizen" ? (kaizenVrm || echoFigure()) : echoFigure();
 let currentVrm = null;
 let vrmWrapper = null;
 let selectedCharacter = "echo7";
@@ -148,6 +162,7 @@ let editorExpanded = false;
 
 function statusForSelection() {
   if (selectedCharacter === "create") return `Fractured Grid · ${customLook.name.trim() || "Custom"}`;
+  if (selectedCharacter === "kaizen") return kaizenVrm ? "Fractured Grid · Kaizen" : "Fractured Grid · Kaizen (loading…)";
   return "Fractured Grid · ECHO-7";
 }
 function refreshStatus() { status.textContent = statusForSelection(); }
@@ -258,8 +273,11 @@ const characterButtons = [...document.querySelectorAll(".character-button")];
 function setSelectedCharacter(character) {
   selectedCharacter = character;
   const showingCustom = character === "create";
-  echo7.visible = !showingCustom && !echoVrm && echoVrmFailed;
-  if (echoVrm) echoVrm.visible = !showingCustom;
+  const showingKaizen = character === "kaizen";
+  if (showingKaizen && !kaizenVrm) ensureKaizen();
+  echo7.visible = !showingCustom && !showingKaizen && !echoVrm && echoVrmFailed;
+  if (echoVrm) echoVrm.visible = !showingCustom && !(showingKaizen && kaizenVrm);
+  if (kaizenVrm) kaizenVrm.visible = showingKaizen;
   customFigure.visible = showingCustom;
   if (vrmWrapper) vrmWrapper.visible = false;
   for (const button of characterButtons) {
@@ -270,7 +288,7 @@ function setSelectedCharacter(character) {
       note.textContent = "Coming soon";
       button.classList.add("coming-soon");
     } else {
-      note.textContent = selected ? "Selected" : (button.dataset.character === "create" ? "Customize" : "");
+      note.textContent = selected ? "Selected" : (button.dataset.character === "create" ? "Customize" : button.dataset.character === "kaizen" ? "Glitch Ronin" : "");
       button.classList.remove("coming-soon");
     }
   }
@@ -380,7 +398,8 @@ function queueResumeSpawn(def, state) {
 }
 const quests = createQuests({ scene, THREE, ui: { hud: worldHud }, onEvent: routeEvent, talkMode: "external" });
 const combat = createCombat({ scene, THREE, camera, player: characterRoot, canvas, toonGradient,
-  collides: world.collides, setFacing: world.setFacing, ui: { backButton }, onEvent: routeEvent });
+  collides: world.collides, setFacing: world.setFacing, ui: { backButton }, onEvent: routeEvent,
+  animator: () => (selectedCharacter === "kaizen" ? kaizenVrm : echoVrm)?.userData.vrmController });
 onQuestStart(({ title }) => {
   worldHint.textContent = "New quest: " + title;
   worldHint.classList.remove("fade");
@@ -391,17 +410,19 @@ window.addEventListener("talk", (event) => {
   const npc = event.detail?.npc;
   if (npc) quests.notify({ type: "talk", npc });
 });
-enterButton.addEventListener("click", () => {
-  const figure = selectedCharacter === "create" ? customFigure : echoFigure();
-  const characterName = selectedCharacter === "create" ? (customLook.name.trim() || "Custom") : "ECHO-7";
+enterButton.addEventListener("click", async () => {
+  if (selectedCharacter === "kaizen" && !kaizenVrm) { enterButton.disabled = true; await ensureKaizen(); enterButton.disabled = false; if (!kaizenVrm) return; }
+  const figure = currentFigure();
+  const characterName = selectedCharacter === "create" ? (customLook.name.trim() || "Custom") : selectedCharacter === "kaizen" ? "Kaizen" : "ECHO-7";
   if (vrmWrapper) vrmWrapper.visible = false;
   echo7.visible = figure === echo7;
   if (echoVrm) echoVrm.visible = figure === echoVrm;
+  if (kaizenVrm) kaizenVrm.visible = figure === kaizenVrm;
   customFigure.visible = figure === customFigure;
   worldCharacter.textContent = characterName;
   bodyElement.classList.add("world-mode");
   world.enter({ figure, characterName });
-  combat.setCharacter(characterName === "ECHO-7" ? "echo7" : "echo7");
+  combat.setCharacter(characterName === "Kaizen" ? "kaizen" : "echo7");
   combat.setActive(true);
   quests.setActive(true);
   quests.load("./src/quests/cracked_signal.json").then((def) => {
@@ -421,7 +442,7 @@ backButton.addEventListener("click", () => {
 const remembered = (() => {
   try { return localStorage.getItem("fractured-grid-selected-character"); } catch { return null; }
 })();
-setSelectedCharacter(remembered === "create" ? "create" : "echo7");
+setSelectedCharacter(remembered === "create" ? "create" : remembered === "kaizen" ? "kaizen" : "echo7");
 await loadVrmFromQuery();
 loadEcho7Vrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip }).then((group) => {
   echoVrm = group;
@@ -459,7 +480,7 @@ function animate() {
     quests.update(delta, characterRoot.position);
   } else {
     if (currentVrm && vrmWrapper?.visible) currentVrm.update(delta);
-    const visibleFigure = selectedCharacter === "create" ? customFigure : echoFigure();
+    const visibleFigure = currentFigure();
     visibleFigure.userData.vrmController?.update(delta, 0);
     characterRoot.position.y = initialY + Math.sin(time * 1.5) * 0.018;
     visibleFigure.rotation.y = Math.sin(time * 0.55) * 0.018;

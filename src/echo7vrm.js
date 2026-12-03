@@ -1,3 +1,4 @@
+import { attachActions, makeClipLoader } from "./vrmactions.js";
 /* ECHO-7 as a skinned VRM with VRMA idle / walk / run clips, crossfaded by speed. */
 export async function loadEcho7Vrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip, base = "./assets/char/" }) {
   const loader = new GLTFLoader();
@@ -171,6 +172,7 @@ export async function loadEcho7Vrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
   const mixer = new THREE.AnimationMixer(vrm.scene);
   const make = (g) => mixer.clipAction(createVRMAnimationClip(g.userData.vrmAnimations[0], vrm));
   const actions = { idle: make(idleG), walk: make(walkG), run: make(runG) };
+  const fx = await attachActions({ THREE, vrm, mixer, createVRMAnimationClip, loadClip: makeClipLoader(loader, base), names: ["jab", "cross", "hook", "roll", "hit", "down", "getup", "shield"] });
   for (const a of Object.values(actions)) { a.setLoop(THREE.LoopRepeat, Infinity); a.play(); a.setEffectiveWeight(0); }
   actions.idle.setEffectiveWeight(1);
   let swayT = 0;
@@ -179,7 +181,8 @@ export async function loadEcho7Vrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
 
   function update(delta, target) {
     loco += (target - loco) * (1 - Math.exp(-7 * delta));
-    const w = { idle: Math.max(0, 1 - loco), walk: loco <= 1 ? loco : Math.max(0, 2 - loco), run: Math.max(0, loco - 1) };
+    const ov = fx.step(delta);
+    const w = { idle: Math.max(0, 1 - loco) * (1 - ov), walk: (loco <= 1 ? loco : Math.max(0, 2 - loco)) * (1 - ov), run: Math.max(0, loco - 1) * (1 - ov) };
     for (const k of Object.keys(actions)) actions[k].setEffectiveWeight(w[k]);
     actions.walk.timeScale = 1.45; // Walk_Loop reads ~1.7 m/s at this size; world walk is 2.8
     actions.run.timeScale = 1.35; // Jog_Fwd_Loop ~3.8 m/s; world run is 5.2
@@ -189,6 +192,6 @@ export async function loadEcho7Vrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
     mixer.update(delta);
     vrm.update(delta);
   }
-  group.userData.vrmController = { update, state, vrm };
+  group.userData.vrmController = { update, state, vrm, fx };
   return group;
 }

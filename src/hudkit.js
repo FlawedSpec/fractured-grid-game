@@ -92,6 +92,7 @@ export const ICONS = {
   strike: '<svg viewBox="0 0 24 24"><path d="M4 18C9 18 15 13 19 5"/><path d="M8 20c5 0 10-4 13-11" opacity=".6"/></svg>',
   dodge: '<svg viewBox="0 0 24 24"><path d="M5 12h12"/><path d="M12 6l6 6-6 6"/><path d="M3 7v10" opacity=".6"/></svg>',
   shield: '<svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M12 8v8M8.5 10.5v3" opacity=".6"/></svg>',
+  glitch: '<svg viewBox="0 0 24 24"><path d="M4 8h9M8 12h12M4 16h9"/><path d="M17 6l3 3-3 3" opacity=".6"/></svg>',
   talk: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-4 4v-4H4z"/></svg>'
 };
 /* Pointer-safe press button (works with multi-touch next to the joystick). */

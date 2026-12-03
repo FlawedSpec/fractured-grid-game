@@ -110,6 +110,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   let active = false;
   let playerName = "ECHO-7";
   let isEcho7 = true;
+  let playerKey = "echo7"; // echo7 | kaizen | custom (custom reads like the echo7 script)
   let npcs = [];
   let npcGroup = null;
   let nearest = null;
@@ -236,7 +237,8 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   function startCutscene(id) {
     const def = data.cutscenes[id];
     if (!def) return;
-    cutscene = { def, beats: def.beats, beat: 0, line: -1, t: 0, dur: 1, saved: { pos: camera.position.clone(), target: controls.target.clone() } };
+    const beats = def.beats.filter((b) => !b.only || b.only === playerKey);
+    cutscene = { def, beats, beat: 0, line: -1, t: 0, dur: 1, saved: { pos: camera.position.clone(), target: controls.target.clone() } };
     startBeat();
   }
   function endCutscene() {
@@ -282,6 +284,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   function buildNpcs() {
     npcGroup = new THREE.Group(); npcGroup.name = "Story NPCs"; group.add(npcGroup);
     for (const def of data.npcs) {
+      if (def.hideFor === playerKey || (def.showFor && def.showFor !== playerKey)) continue;
       const holder = new THREE.Group(); holder.position.set(def.pos[0], 0, def.pos[1]);
       let parts = {};
       if (def.kind === "orb") {
@@ -330,9 +333,11 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
     active = true;
     playerName = characterName;
     isEcho7 = characterName === "ECHO-7";
+    playerKey = characterName === "Kaizen" ? "kaizen" : "echo7";
     try { await load(); } catch (error) { console.warn("Story data unavailable", error); return; }
     if (!active) return;
     if (/[?&]story=reset/.test(location.search)) flags.reset();
+    flags.set("player_kaizen", playerKey === "kaizen");
     buildNpcs();
     if (!flags.has("intro_seen") || /[?&]story=intro/.test(location.search)) startCutscene("intro");
   }
