@@ -70,10 +70,10 @@ export async function loadEcho7Vrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
     }
   }
   for (const side of ["left", "right"]) {
-    shell(`${side}UpperArm`, `${side}LowerArm`, 0.22, 0.88, 0.023, 0.019);
-    shell(`${side}LowerArm`, `${side}Hand`, 0.2, 0.9, 0.021, 0.017);
-    shell(`${side}UpperLeg`, `${side}LowerLeg`, 0.12, 0.88, 0.039, 0.030);
-    shell(`${side}LowerLeg`, `${side}Foot`, 0.12, 0.9, 0.030, 0.021);
+    shell(`${side}UpperArm`, `${side}LowerArm`, 0.16, 0.72, 0.023, 0.019);
+    shell(`${side}LowerArm`, `${side}Hand`, 0.3, 0.86, 0.021, 0.017);
+    shell(`${side}UpperLeg`, `${side}LowerLeg`, 0.1, 0.72, 0.039, 0.030);
+    shell(`${side}LowerLeg`, `${side}Foot`, 0.24, 0.86, 0.030, 0.021);
     /* Pauldron with the violet ring emblem, facing outward. */
     const arm = hb(`${side}UpperArm`); if (!arm) continue;
     const dirOut = side === "left" ? 1 : -1;
@@ -86,6 +86,7 @@ export async function loadEcho7Vrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
     core.position.copy(ring.position).add(new THREE.Vector3(0, -H * 0.002, 0)); arm.add(core);
   }
   /* Head module: ear unit with violet ring ports on her left (screen right in front view) and a crown ring. */
+  let hairBack = new THREE.Group();
   const head = hb("head");
   if (head) {
     const hz = H * 0.014;
@@ -101,6 +102,69 @@ export async function loadEcho7Vrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
     crown.position.set(-H * 0.02, H * 0.097, H * 0.03); crown.rotation.set(0.5, 0, 0.35); head.add(crown);
     const crownRing = new THREE.Mesh(new THREE.TorusGeometry(H * 0.014, H * 0.003, 8, 20), glow);
     crownRing.position.copy(crown.position).add(new THREE.Vector3(H * 0.002, H * 0.005, H * 0.002)); crownRing.rotation.copy(crown.rotation); crownRing.rotateX(Math.PI / 2); head.add(crownRing);
+
+  /* Hair: hide Vita's hair and build layered, swept, messy white anime hair on the head bone (toon + outlines). */
+  vrm.scene.traverse((o) => { if (o.isMesh && [].concat(o.material).some((m) => /HAIR/.test(m.name || ""))) o.visible = false; });
+  const hairGroup = new THREE.Group(); hairGroup.name = "echo7-hair";
+  hairBack.position.set(0, 0, 0); hairGroup.add(hairBack); // pivot for lag sway
+  const hairMat = new THREE.MeshToonMaterial({ color: "#f7f3ff", gradientMap: gradient, side: THREE.DoubleSide });
+  const hairShade = new THREE.MeshToonMaterial({ color: "#e9e1fb", gradientMap: gradient, side: THREE.DoubleSide });
+  const hairLine = new THREE.MeshBasicMaterial({ color: "#2a1a45", side: THREE.BackSide });
+  const C = new THREE.Vector3(0, H * 0.044, H * 0.002);
+  const ax = H * 0.06, ay = H * 0.057, az = H * 0.062;
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const surf = (th, ph, k = 1) => new THREE.Vector3(ax * k * Math.sin(ph) * Math.sin(th), ay * k * Math.cos(ph), -az * k * Math.cos(th) * Math.sin(ph)).add(C);
+  function bladeGeometry(pts, w, thick, grow) {
+    const n = pts.length, pos = [], idx = [];
+    for (let i = 0; i < n; i++) {
+      const u = i / (n - 1);
+      const t = (pts[Math.min(n - 1, i + 1)].clone().sub(pts[Math.max(0, i - 1)])).normalize();
+      const out = pts[i].clone().sub(C).normalize();
+      let side = new THREE.Vector3().crossVectors(t, out); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize();
+      const nrm = new THREE.Vector3().crossVectors(side, t).normalize();
+      const wi = (w * Math.pow(Math.sin(Math.PI * Math.min(1, u * 0.85 + 0.15)), 0.6) * (1 - u * 0.92)) + grow;
+      const ti = thick * (1 - u * 0.8) + grow;
+      for (const v of [side.clone().multiplyScalar(wi), nrm.clone().multiplyScalar(ti), side.clone().multiplyScalar(-wi), nrm.clone().multiplyScalar(-ti * 0.5)]) pos.push(pts[i].x + v.x, pts[i].y + v.y, pts[i].z + v.z);
+    }
+    for (let i = 0; i < n - 1; i++) for (let k = 0; k < 4; k++) { const a = i * 4 + k, b = i * 4 + (k + 1) % 4, c = (i + 1) * 4 + k, d = (i + 1) * 4 + (k + 1) % 4; idx.push(a, c, b, b, c, d); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  }
+  function strand(parent, th, ph, len, o = {}) {
+    const steps = 9, pts = [];
+    let p = surf(th, ph, 0.98);
+    const nrm = p.clone().sub(C).normalize();
+    const tang = new THREE.Vector3(Math.cos(th), 0, Math.sin(th)).multiplyScalar(o.sweep ?? 0).add(new THREE.Vector3(0, -1, 0).multiplyScalar(o.fall ?? 1)).add(nrm.clone().multiplyScalar(o.puff ?? 0.25));
+    let d = tang.normalize();
+    pts.push(p.clone());
+    for (let i = 1; i <= steps; i++) {
+      p = p.clone().add(d.clone().multiplyScalar(len / steps));
+      d.add(new THREE.Vector3(o.curveX ?? 0, -(o.gravity ?? 0.08), o.curveZ ?? 0)).normalize();
+      const q = p.clone().sub(C); const e = Math.hypot(q.x / (ax * 1.06), q.y / (ay * 1.06), q.z / (az * 1.06));
+      if (e < 1) p.copy(C).add(q.multiplyScalar(1 / e));   // keep strands outside the skull
+      pts.push(p.clone());
+    }
+    const w = (o.w ?? 0.016) * H, t = (o.t ?? 0.006) * H;
+    const m = new THREE.Mesh(bladeGeometry(pts, w, t, 0), o.shade ? hairShade : hairMat);
+    const l = new THREE.Mesh(bladeGeometry(pts, w, t, H * 0.0022), hairLine);
+    parent.add(l); parent.add(m);
+  }
+  /* Skull caps (top + back) give volume under the strands. */
+  const capTop = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 16, 0, Math.PI * 2, 0, 1.05), hairShade);
+  capTop.scale.set(ax * 1.04, ay * 1.04, az * 1.04); capTop.position.copy(C); hairGroup.add(capTop);
+  const capBack = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 16, -Math.PI * 0.08, Math.PI * 1.16, 0.9, 1.15), hairShade);
+  capBack.scale.set(ax * 1.04, ay * 1.04, az * 1.04); capBack.position.copy(C); hairGroup.add(capBack);
+  // crown: swept clumps over the top (kept off the face), flowing toward her right
+  for (let i = 0; i < 34; i++) { const top = rnd() < 0.45; strand(hairGroup, top ? -3.1 + rnd() * 6.2 : 1.1 + rnd() * 4.1, top ? 0.1 + rnd() * 0.4 : 0.45 + rnd() * 0.45, H * (0.05 + rnd() * 0.04), { sweep: 1.1, fall: top ? 0.12 : 0.7, puff: 0.35, gravity: 0.1, w: 0.028 + rnd() * 0.014, t: 0.009, shade: rnd() < 0.4 }); }
+  // back layers (these sway), ending around the nape
+  for (let i = 0; i < 18; i++) strand(hairBack, (rnd() < 0.5 ? 1 : -1) * (1.9 + rnd() * 1.2), 1.0 + rnd() * 0.7, H * (0.06 + rnd() * 0.05), { sweep: (rnd() - 0.5) * 0.4, fall: 1, puff: 0.2, gravity: 0.03, w: 0.024 + rnd() * 0.01, t: 0.008, shade: rnd() < 0.45 });
+  // side locks framing the face, ending near the jaw
+  for (const sd of [-1, 1]) for (let i = 0; i < 4; i++) strand(hairGroup, sd * (1.3 + i * 0.12), 1.05 + i * 0.1, H * (0.07 + rnd() * 0.03), { sweep: -sd * 0.05, fall: 1, puff: 0.15, w: 0.02, t: 0.007, shade: i % 2 === 0 });
+  // bangs: pointed blades from the hairline, swept diagonally across the forehead
+  for (let i = 0; i < 9; i++) { const th = -0.8 + i * 0.2 + (rnd() - 0.5) * 0.05; strand(hairGroup, th, 0.5 + 0.05 * Math.sin(i * 1.7), H * (0.04 + rnd() * 0.02), { sweep: -1.3, fall: 0.3, puff: 0.7, gravity: 0.1, w: 0.024, t: 0.007, shade: i % 3 === 1 }); }
+  // a few messy flyaways
+  for (let i = 0; i < 5; i++) strand(hairGroup, -3 + rnd() * 6, 0.25 + rnd() * 0.3, H * (0.035 + rnd() * 0.03), { sweep: (rnd() - 0.5) * 2, fall: 0, puff: 1.0, gravity: 0.1, w: 0.012, t: 0.005 });
+  head.add(hairGroup);
+
   }
 
   if (vrm.lookAt) { const proxy = new VRMLookAtQuaternionProxy(vrm.lookAt); proxy.name = "lookAtQuaternionProxy"; vrm.scene.add(proxy); }
@@ -109,6 +173,7 @@ export async function loadEcho7Vrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
   const actions = { idle: make(idleG), walk: make(walkG), run: make(runG) };
   for (const a of Object.values(actions)) { a.setLoop(THREE.LoopRepeat, Infinity); a.play(); a.setEffectiveWeight(0); }
   actions.idle.setEffectiveWeight(1);
+  let swayT = 0;
   let loco = 0; // 0 idle, 1 walk, 2 run
   const state = { loco: 0, weights: { idle: 1, walk: 0, run: 0 } };
 
@@ -119,6 +184,8 @@ export async function loadEcho7Vrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
     actions.walk.timeScale = 1.45; // Walk_Loop reads ~1.7 m/s at this size; world walk is 2.8
     actions.run.timeScale = 1.35; // Jog_Fwd_Loop ~3.8 m/s; world run is 5.2
     state.loco = loco; state.weights = w;
+    swayT += delta; hairBack.rotation.x += ((-0.07 * loco + Math.sin(swayT * 1.7) * 0.012) - hairBack.rotation.x) * (1 - Math.exp(-6 * delta));
+    hairBack.rotation.z = Math.sin(swayT * 2.3) * 0.012 * (0.3 + loco);
     mixer.update(delta);
     vrm.update(delta);
   }

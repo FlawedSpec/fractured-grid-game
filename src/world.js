@@ -1,4 +1,5 @@
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { addZoneDetails } from './zonedetails.js';
 
 export function createWorld({
   THREE,
@@ -244,6 +245,8 @@ export function createWorld({
     hx: width / 2 + 0.25,
     hz: length / 2 + 0.25
   }))];
+  const baseColliderCount = colliders.length;
+  let zoneDetails = null;
   let active = false;
   let figure = null;
   let moveX = 0;
@@ -441,6 +444,8 @@ export function createWorld({
     active = true;
     figure = selectedFigure;
     group.visible = true;
+    zoneDetails = addZoneDetails(group, THREE, { toonGradient });
+    colliders.push(...zoneDetails.colliders);
     creatorObjects.forEach((object) => {
       object.visible = false;
     });
@@ -486,6 +491,9 @@ export function createWorld({
   function exit() {
     if (!active) return;
     active = false;
+    colliders.length = baseColliderCount;
+    zoneDetails?.dispose();
+    zoneDetails = null;
     releaseRig();
     keys.clear();
     moveX = 0;
@@ -531,6 +539,7 @@ export function createWorld({
 
   function update(delta, time) {
     if (!active) return;
+    zoneDetails?.update(delta, time);
     const keyX = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
     const keyY = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
     const inputX = keyX || moveX;

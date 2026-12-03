@@ -6,3 +6,7 @@
 - **Sky and floor:** Poly Haven CC0, see NOTES.md session 6 (Qwantani Night Puresky HDRI, Large Floor Tiles 02).
 
 - **Session 9 attachments:** armor shells, pauldron rings and the head module are procedural three.js meshes (no new assets). The restyle recolors the CC0 Vita textures only; no official art is copied into the repo.
+
+- **Session 10 hair:** procedural three.js hair strands (no new assets); Vita's hair meshes are hidden.
+
+- **Session 11 plaza details:** procedural three.js props, holograms, Fracture landmark and particles (no new assets).
