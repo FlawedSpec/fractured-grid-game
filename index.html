@@ -12,7 +12,7 @@
     body { background:radial-gradient(ellipse at 50% 46%,rgba(92,45,133,.24),transparent 43%),radial-gradient(ellipse at 50% 100%,rgba(33,14,50,.32),transparent 58%),#090610; }
     #scene { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; outline:none; }
     .status { position:fixed; z-index:2; top:max(16px,env(safe-area-inset-top)); left:max(16px,env(safe-area-inset-left)); max-width:min(80vw,360px); color:rgba(230,217,255,.74); font-size:11px; letter-spacing:.12em; text-transform:uppercase; pointer-events:none; }
-    .bottom-ui { position:fixed; z-index:3; left:50%; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 76px); width:min(100% - 24px,560px); transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:7px; pointer-events:none; transition:bottom .2s ease; }
+    .bottom-ui { position:fixed; z-index:3; left:50%; bottom:max(16px,env(safe-area-inset-bottom)); width:min(100% - 24px,560px); transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:7px; pointer-events:none; transition:bottom .2s ease; }
     .character-select { display:flex; justify-content:center; align-items:stretch; flex-wrap:wrap; gap:6px; max-width:100%; padding:5px; border:1px solid rgba(221,201,255,.2); border-radius:22px; background:rgba(13,8,21,.8); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); pointer-events:auto; }
     .character-button,.editor-button,.choice-button,.swatch,.world-button { touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
     .character-button { min-height:44px; min-width:88px; padding:6px 12px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; border:1px solid transparent; border-radius:15px; background:rgba(255,255,255,.035); color:rgba(247,243,255,.9); font:inherit; cursor:pointer; }
@@ -45,10 +45,10 @@
     .color-input { flex:0 0 48px; width:48px; height:44px; padding:3px; border:1px solid rgba(221,201,255,.2); border-radius:10px; background:rgba(255,255,255,.055); cursor:pointer; }
     .actions { padding-top:3px; }
     .actions .editor-button { flex:1; }
-    .world-button { position:fixed; z-index:5; min-height:48px; padding:10px 16px; border:1px solid rgba(221,201,255,.28); border-radius:15px; background:rgba(13,8,21,.82); color:#f7f3ff; font:inherit; letter-spacing:.03em; backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); cursor:pointer; pointer-events:auto; }
+    .world-button { min-height:48px; padding:10px 16px; border:1px solid rgba(221,201,255,.28); border-radius:15px; background:rgba(13,8,21,.82); color:#f7f3ff; font:inherit; letter-spacing:.03em; backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); cursor:pointer; pointer-events:auto; }
     .world-button:hover { border-color:rgba(194,128,255,.8); background:rgba(85,38,125,.72); }
-    #enter-world { right:max(14px,env(safe-area-inset-right)); bottom:calc(max(16px,env(safe-area-inset-bottom)) + 18px); }
-    #back-creator { top:max(16px,env(safe-area-inset-top)); right:max(16px,env(safe-area-inset-right)); }
+    #enter-world { position:static; flex:0 0 auto; }
+    #back-creator { position:fixed; z-index:5; top:max(16px,env(safe-area-inset-top)); right:max(16px,env(safe-area-inset-right)); }
     .world-hud { position:fixed; z-index:5; top:max(16px,env(safe-area-inset-top)); left:max(16px,env(safe-area-inset-left)); display:none; flex-direction:column; gap:4px; padding:11px 14px; border:1px solid rgba(221,201,255,.22); border-radius:14px; background:rgba(13,8,21,.76); color:#e8d7ff; font-size:12px; letter-spacing:.04em; pointer-events:none; backdrop-filter:blur(10px); }
     .world-hud strong { font-size:13px; font-weight:600; }
     .world-hint { opacity:1; transition:opacity 1s ease; }
@@ -61,8 +61,29 @@
     body.world-mode .joystick { display:flex; }
     [hidden] { display:none !important; }
     @media(max-width:390px) { .bottom-ui { width:calc(100% - 14px); gap:5px; } .character-select { gap:3px; padding:4px; } .character-button { min-width:80px; padding-inline:7px; } .character-name { font-size:11px; } .hint { font-size:11px; padding:7px 10px; } .control-grid { gap:8px; } .editor-body { padding-inline:10px; } .choice-button { padding-inline:8px; } }
-    @media(max-width:699px) { body.editor-expanded .bottom-ui { bottom:calc(max(10px,env(safe-area-inset-bottom)) + 43dvh + 6px); } body.editor-expanded .hint { display:none; } body.editor-collapsed .bottom-ui { bottom:calc(max(10px,env(safe-area-inset-bottom)) + 76px); } body.editor-expanded #enter-world { bottom:calc(max(10px,env(safe-area-inset-bottom)) + 43dvh + 8px); } }
-    @media(min-width:700px) { body.editor-expanded #enter-world { right:calc(min(370px,38vw) + 32px); bottom:22px; } .status { top:22px; left:22px; } .bottom-ui { bottom:22px; gap:8px; } .character-select { gap:9px; padding:7px; } .character-button { min-width:112px; padding-inline:16px; } .character-name { font-size:13px; } .character-note { font-size:10px; } .hint { font-size:13px; } .editor-panel { top:max(18px,env(safe-area-inset-top)); right:max(18px,env(safe-area-inset-right)); bottom:18px; left:auto; width:min(370px,38vw); max-height:none; border-radius:22px; } .editor-panel[data-open="false"] { bottom:auto; height:auto; } .editor-header { min-height:54px; padding-inline:15px; } .editor-body { padding:13px 15px 18px; } .control-grid { grid-template-columns:1fr; gap:12px; } .control.full { grid-column:auto; } }
+    /* Phone and short landscape: keep the editor as a bottom sheet and lift the character bar above it. */
+    @media(max-width:699px), (max-height:599px) {
+      body.editor-visible.editor-collapsed .bottom-ui { bottom:calc(max(10px,env(safe-area-inset-bottom)) + 74px); }
+      body.editor-visible.editor-expanded .bottom-ui { bottom:calc(max(10px,env(safe-area-inset-bottom)) + 43dvh + 8px); }
+      body.editor-visible.editor-expanded .hint { display:none; }
+    }
+    /* Wide and tall: editor is a right-hand panel. Center the character bar in the remaining space so it never sits under the panel. */
+    @media(min-width:700px) and (min-height:600px) {
+      .status { top:22px; left:22px; }
+      .bottom-ui { bottom:22px; gap:8px; }
+      .character-select { gap:9px; padding:7px; }
+      .character-button { min-width:112px; padding-inline:16px; }
+      .character-name { font-size:13px; }
+      .character-note { font-size:10px; }
+      .hint { font-size:13px; }
+      .editor-panel { top:max(18px,env(safe-area-inset-top)); right:max(18px,env(safe-area-inset-right)); bottom:18px; left:auto; width:min(370px,38vw); max-height:none; border-radius:22px; }
+      .editor-panel[data-open="false"] { bottom:auto; height:auto; }
+      .editor-header { min-height:54px; padding-inline:15px; }
+      .editor-body { padding:13px 15px 18px; }
+      .control-grid { grid-template-columns:1fr; gap:12px; }
+      .control.full { grid-column:auto; }
+      body.editor-visible.editor-expanded .bottom-ui { width:min(560px, calc(100% - min(370px,38vw) - 56px)); left:calc((100% - min(370px,38vw) - 18px) / 2); }
+    }
   </style>
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/", "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.5.5/lib/three-vrm.module.min.js" } }
@@ -78,6 +99,7 @@
       <button class="character-button" type="button" data-character="create" aria-pressed="false"><span class="character-name">Create Your Own</span><span class="character-note">Customize</span></button>
     </nav>
     <div class="hint" id="hint">Drag to spin · pinch or scroll to zoom</div>
+    <button class="world-button" id="enter-world" type="button">Enter the Grid</button>
   </div>
   <section class="editor-panel" id="editor-panel" aria-label="Character editor" data-visible="false" data-open="false">
     <header class="editor-header"><h2 class="editor-title">Customize character</h2><button class="editor-button" type="button" id="editor-toggle" aria-expanded="false">Customize</button></header>
@@ -95,7 +117,6 @@
       <div class="control full"><div class="actions"><button class="editor-button" type="button" id="randomize">Randomize</button><button class="editor-button" type="button" id="reset-look">Reset</button></div></div>
     </div></div>
   </section>
-  <button class="world-button" id="enter-world" type="button">Enter the Grid</button>
   <button class="world-button" id="back-creator" type="button" hidden>Back to Creator</button>
   <aside class="world-hud" id="world-hud" aria-live="polite" hidden>
     <strong>Neon Plaza · Fractured Grid</strong><span id="world-character">ECHO-7</span><span class="world-hint" id="world-hint">WASD to move</span>

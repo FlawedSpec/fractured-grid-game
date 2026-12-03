@@ -268,6 +268,7 @@ function setSelectedCharacter(character) {
   const visible = showingCustom;
   editor.dataset.visible = visible ? "true" : "false";
   editor.setAttribute("aria-hidden", visible ? "false" : "true");
+  bodyElement.classList.toggle("editor-visible", visible);
   if (visible) setEditorExpanded(window.matchMedia("(min-width: 700px)").matches || editorExpanded);
   else setEditorExpanded(false);
   window.clearTimeout(statusTimer);
