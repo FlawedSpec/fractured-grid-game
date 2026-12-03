@@ -460,7 +460,7 @@ export function createWorld({
       figure.rotation.set(0, 0, 0);
       figure.scale.set(1, 1, 1);
       figure.visible = true;
-      rig = buildRig(figure);
+      rig = figure.userData.vrmController ? null : buildRig(figure);
       gaitPhase = 0;
       runBlend = 0;
     }
@@ -568,6 +568,7 @@ export function createWorld({
     }
     characterRoot.position.y = 0.2;
     animateRig(delta, time, moving, run);
+    figure?.userData.vrmController?.update(delta, moving ? (run ? 2 : 1) : 0);
     desiredTarget.set(characterRoot.position.x, 1.48, characterRoot.position.z);
     controls.target.lerp(desiredTarget, 1 - Math.exp(-5 * delta));
     cameraOffset.copy(camera.position).sub(controls.target);

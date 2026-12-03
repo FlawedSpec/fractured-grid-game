@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip } from "@pixiv/three-vrm-animation";
+import { loadEcho7Vrm } from "./echo7vrm.js";
 import { createEcho7 } from "./echo7.js";
 import {
   DEFAULT_CUSTOM_LOOK, HAIR_COLOR_PRESETS, HAIRSTYLE_PRESETS, SKIN_TONE_PRESETS,
@@ -131,6 +133,8 @@ applyCustomLook(customFigure, initialLook);
 characterRoot.add(customFigure);
 customFigure.visible = false;
 
+let echoVrm = null; /* skinned ECHO-7, set once loaded */
+const echoFigure = () => echoVrm || echo7;
 let currentVrm = null;
 let vrmWrapper = null;
 let selectedCharacter = "echo7";
@@ -250,7 +254,8 @@ const characterButtons = [...document.querySelectorAll(".character-button")];
 function setSelectedCharacter(character) {
   selectedCharacter = character;
   const showingCustom = character === "create";
-  echo7.visible = !showingCustom;
+  echo7.visible = !showingCustom && !echoVrm;
+  if (echoVrm) echoVrm.visible = !showingCustom;
   customFigure.visible = showingCustom;
   if (vrmWrapper) vrmWrapper.visible = false;
   for (const button of characterButtons) {
@@ -326,10 +331,11 @@ const world = createWorld({
   ui: { enterButton, backButton, hud: worldHud, hudHint: worldHint, joystick, joystickBase, stick: joystickStick, bottomUI, editor }
 });
 enterButton.addEventListener("click", () => {
-  const figure = selectedCharacter === "create" ? customFigure : echo7;
+  const figure = selectedCharacter === "create" ? customFigure : echoFigure();
   const characterName = selectedCharacter === "create" ? (customLook.name.trim() || "Custom") : "ECHO-7";
   if (vrmWrapper) vrmWrapper.visible = false;
   echo7.visible = figure === echo7;
+  if (echoVrm) echoVrm.visible = figure === echoVrm;
   customFigure.visible = figure === customFigure;
   worldCharacter.textContent = characterName;
   bodyElement.classList.add("world-mode");
@@ -346,6 +352,13 @@ const remembered = (() => {
 })();
 setSelectedCharacter(remembered === "create" ? "create" : "echo7");
 await loadVrmFromQuery();
+loadEcho7Vrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip }).then((group) => {
+  echoVrm = group;
+  characterRoot.add(group);
+  window.__echoVrm = group;
+  if (!world.isActive()) setSelectedCharacter(selectedCharacter);
+  else group.visible = false;
+}).catch((error) => console.warn("Skinned ECHO-7 failed to load; keeping the built-in model.", error));
 const clock = new THREE.Clock();
 const initialY = characterRoot.position.y;
 function resize() {
@@ -366,7 +379,8 @@ function animate() {
     world.update(delta, time);
   } else {
     if (currentVrm && vrmWrapper?.visible) currentVrm.update(delta);
-    const visibleFigure = selectedCharacter === "create" ? customFigure : echo7;
+    const visibleFigure = selectedCharacter === "create" ? customFigure : echoFigure();
+    visibleFigure.userData.vrmController?.update(delta, 0);
     characterRoot.position.y = initialY + Math.sin(time * 1.5) * 0.018;
     visibleFigure.rotation.y = Math.sin(time * 0.55) * 0.018;
     visibleFigure.rotation.z = Math.sin(time * 0.75) * 0.006;
