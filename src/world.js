@@ -1,8 +1,11 @@
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+
 export function createWorld({
   THREE,
   scene,
   camera,
   controls,
+  renderer,
   toonGradient,
   makeMaterial,
   characterRoot,
@@ -20,10 +23,6 @@ export function createWorld({
   });
   const toon = (color, extra = {}) => makeMaterial(color, extra);
   const materials = {
-    floor: toon("#21152e", {
-      emissive: "#170b29",
-      emissiveIntensity: 0.45
-    }),
     building: toon("#171221"),
     buildingAlt: toon("#21152e"),
     trim: toon("#38224d", {
@@ -64,16 +63,77 @@ export function createWorld({
     }
     return mesh;
   }
-  /* A 30-unit walkable pad with emissive lines over a toon-shaded base. */
-  const plazaFloor = outlinedMesh(new THREE.PlaneGeometry(30, 30), materials.floor, [0, -0.08, 0], null);
+  /* CC0 night sky and concrete textures from Poly Haven. */
+  const nightBackground = new THREE.Color("#090610");
+  let skyTexture = null;
+  let nightEnvironment = null;
+  let environmentTarget = null;
+  let assetsStarted = false;
+  const plazaMaterial = new THREE.MeshStandardMaterial({
+    color: "#777084", roughness: 0.86, metalness: 0,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    emissive: "#21182f", emissiveIntensity: 0.16
+  });
+  const surroundMaterial = plazaMaterial.clone();
+  surroundMaterial.color.set("#40394e");
+  const plazaFloor = outlinedMesh(new THREE.PlaneGeometry(30, 30), plazaMaterial, [0, -0.08, 0], null, false);
   plazaFloor.rotation.x = -Math.PI / 2;
-  const plazaFloorHull = group.children[group.children.length - 1];
-  if (plazaFloorHull !== plazaFloor) plazaFloorHull.rotation.x = -Math.PI / 2;
-  const grid = new THREE.GridHelper(30, 60, "#a844e8", "#432757");
-  grid.position.y = -0.035;
-  grid.material.transparent = true;
-  grid.material.opacity = 0.52;
-  group.add(grid);
+  const surround = outlinedMesh(new THREE.PlaneGeometry(320, 320), surroundMaterial, [0, -0.10, 0], null, false);
+  surround.rotation.x = -Math.PI / 2;
+  /* Scale UVs rather than duplicate textures for the surrounding ground. */
+  for (const [mesh, scale] of [[plazaFloor, 8], [surround, 320 / 30 * 8]]) {
+    const uv = mesh.geometry.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * scale, uv.getY(i) * scale);
+    mesh.geometry.setAttribute("uv2", uv.clone());
+  }
+  function applyNightSky() {
+    /* Use the original equirectangular HDR for sharp stars; PMREM is filtered for IBL. */
+    scene.background = skyTexture || nightBackground;
+    scene.environment = nightEnvironment;
+    scene.backgroundIntensity = 0.25;
+    scene.backgroundBlurriness = 0;
+    scene.environmentIntensity = 1.0;
+  }
+  function loadNightAssets() {
+    if (assetsStarted) return;
+    assetsStarted = true;
+    const loader = new THREE.TextureLoader();
+    const groundMaterials = [plazaMaterial, surroundMaterial];
+    const maps = [
+      ["large_floor_tiles_02_diff_2k.jpg", THREE.SRGBColorSpace, ["map"]],
+      ["large_floor_tiles_02_nor_gl_2k.jpg", THREE.NoColorSpace, ["normalMap"]],
+      ["large_floor_tiles_02_arm_2k.jpg", THREE.NoColorSpace, ["aoMap", "roughnessMap", "metalnessMap"]]
+    ];
+    for (const [file, colorSpace, slots] of maps) {
+      loader.load("./assets/world/" + file, (texture) => {
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.colorSpace = colorSpace;
+        texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+        texture.needsUpdate = true;
+        for (const material of groundMaterials) {
+          for (const slot of slots) material[slot] = texture;
+          if (slots.includes("metalnessMap")) material.metalness = 1;
+          material.needsUpdate = true;
+        }
+      }, undefined, () => console.warn("Neon Plaza: missing " + file));
+    }
+    new HDRLoader().load("./assets/world/qwantani_night_puresky_2k.hdr", (texture) => {
+      let pmrem;
+      try {
+        texture.mapping = THREE.EquirectangularReflectionMapping;
+        pmrem = new THREE.PMREMGenerator(renderer);
+        environmentTarget = pmrem.fromEquirectangular(texture);
+        nightEnvironment = environmentTarget.texture;
+        skyTexture = texture;
+        if (active) applyNightSky();
+      } catch (error) {
+        texture.dispose();
+        console.warn("Neon Plaza: HDR environment unavailable", error);
+      } finally {
+        if (pmrem) pmrem.dispose();
+      }
+    }, undefined, () => console.warn("Neon Plaza: night sky unavailable"));
+  }
   const floorRing = new THREE.Mesh(new THREE.TorusGeometry(13.8, 0.035, 6, 128), new THREE.MeshBasicMaterial({
     color: "#a947ee",
     transparent: true,
@@ -275,6 +335,16 @@ export function createWorld({
     saved.minPolarAngle = controls.minPolarAngle;
     saved.maxPolarAngle = controls.maxPolarAngle;
     saved.fog = scene.fog;
+    saved.background = scene.background;
+    saved.environment = scene.environment;
+    saved.backgroundIntensity = scene.backgroundIntensity;
+    saved.backgroundBlurriness = scene.backgroundBlurriness;
+    saved.environmentIntensity = scene.environmentIntensity;
+    saved.exposure = renderer.toneMappingExposure;
+    saved.far = camera.far;
+    saved.fov = camera.fov;
+    /* The four creator lights are direct scene children; world lights are nested in group. */
+    saved.lights = scene.children.filter((object) => object.isHemisphereLight || object.isDirectionalLight || object.isPointLight).map((light) => [light, light.intensity]);
   }
 
   function enter({
@@ -305,13 +375,21 @@ export function createWorld({
       figure.scale.set(1, 1, 1);
       figure.visible = true;
     }
-    scene.fog = new THREE.FogExp2("#13091e", 0.026);
+    scene.fog = new THREE.FogExp2("#13091e", 0.013);
+    camera.far = 200;
+    camera.fov = 48;
+    camera.updateProjectionMatrix();
+    for (const [light, intensity] of saved.lights) {
+      light.intensity = intensity * (light.isHemisphereLight ? 0.32 : light.isDirectionalLight ? 0.18 : 0.22);
+    }
+    applyNightSky();
+    loadNightAssets();
     controls.target.set(2.6, 1.5, 3.1);
     controls.minDistance = 4.3;
     controls.maxDistance = 10;
     controls.minPolarAngle = 0.55;
     controls.maxPolarAngle = Math.PI * 0.48;
-    camera.position.set(2.6, 3.8, 9.5);
+    camera.position.set(2.6, 2.8, 9.5);
     controls.update();
     cameraOffset.copy(camera.position).sub(controls.target);
   }
@@ -341,6 +419,16 @@ export function createWorld({
       figure.scale.set(1, 1, 1);
     }
     scene.fog = saved.fog;
+    scene.background = saved.background;
+    scene.environment = saved.environment;
+    scene.backgroundIntensity = saved.backgroundIntensity;
+    scene.backgroundBlurriness = saved.backgroundBlurriness;
+    scene.environmentIntensity = saved.environmentIntensity;
+    renderer.toneMappingExposure = saved.exposure;
+    camera.far = saved.far;
+    camera.fov = saved.fov;
+    camera.updateProjectionMatrix();
+    for (const [light, intensity] of saved.lights) light.intensity = intensity;
     camera.position.copy(savedCameraPosition);
     controls.target.copy(saved.target);
     controls.minDistance = saved.minDistance;
