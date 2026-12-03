@@ -1,0 +1,421 @@
+/* Fractured Grid · story layer: dialogue box, flags, cutscene player, plaza NPCs.
+   Exports: createFlags, storyEvents, onQuestStart, createStory.
+   Quest hook: every quest start dispatches `questStart` ({ id, title, summary }) on both `storyEvents`
+   (an EventTarget) and `window`; src/quest.js can listen to either, or call onQuestStart(fn). */
+
+export const storyEvents = new EventTarget();
+export function emitStoryEvent(name, detail) {
+  const event = new CustomEvent(name, { detail });
+  storyEvents.dispatchEvent(event);
+  window.dispatchEvent(new CustomEvent(name, { detail }));
+}
+export function onQuestStart(fn) {
+  const handler = (event) => fn(event.detail);
+  storyEvents.addEventListener("questStart", handler);
+  return () => storyEvents.removeEventListener("questStart", handler);
+}
+
+const FLAGS_KEY = "fractured-grid-story-flags";
+export function createFlags(defaults = {}, persist = true) {
+  let data = { ...defaults };
+  if (persist) {
+    try { Object.assign(data, JSON.parse(localStorage.getItem(FLAGS_KEY) || "{}")); } catch { /* ignore */ }
+  }
+  const save = () => { if (persist) try { localStorage.setItem(FLAGS_KEY, JSON.stringify(data)); } catch { /* ignore */ } };
+  const api = {
+    get: (key) => data[key],
+    has: (key) => Boolean(data[key]),
+    set(key, value) {
+      if (typeof value === "string" && /^[+-]\d+$/.test(value)) value = (Number(data[key]) || 0) + Number(value);
+      data[key] = value; save();
+    },
+    all: () => ({ ...data }),
+    reset() { data = { ...defaults }; if (persist) try { localStorage.removeItem(FLAGS_KEY); } catch { /* ignore */ } },
+    test(cond) {
+      if (!cond) return true;
+      return Object.entries(cond).every(([key, want]) => {
+        const have = data[key];
+        if (want && typeof want === "object") {
+          if ("gte" in want && !((Number(have) || 0) >= want.gte)) return false;
+          if ("lt" in want && !((Number(have) || 0) < want.lt)) return false;
+          return true;
+        }
+        return want === false ? !have : have === want || (want === true && Boolean(have));
+      });
+    }
+  };
+  return api;
+}
+
+const CSS = `
+.sb-overlay { position:fixed; inset:0; z-index:4; display:none; touch-action:manipulation; }
+.sb-root { position:fixed; z-index:8; left:50%; bottom:max(14px,env(safe-area-inset-bottom)); width:min(100% - 20px,780px); transform:translateX(-50%); display:none; flex-direction:column; align-items:stretch; gap:8px; pointer-events:none; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
+.sb-root[data-open="true"], .sb-overlay[data-open="true"] { display:flex; }
+.sb-choices { display:flex; flex-direction:column; gap:7px; align-items:stretch; pointer-events:auto; }
+.sb-choice { min-height:48px; padding:10px 16px; text-align:left; color:#f7f1ff; font:inherit; font-size:clamp(14px,3.6vw,16px); line-height:1.25; border:1px solid rgba(206,160,255,.55); border-radius:14px; background:linear-gradient(100deg,rgba(54,25,88,.94),rgba(24,12,40,.92)); box-shadow:0 4px 18px rgba(0,0,0,.35); cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+.sb-choice b { color:#d7a6ff; margin-right:8px; font-weight:700; }
+.sb-choice:hover,.sb-choice:focus-visible { border-color:#e8c8ff; background:linear-gradient(100deg,rgba(104,46,160,.96),rgba(40,18,66,.94)); outline:none; }
+.sb-box { position:relative; min-height:112px; padding:20px 18px 26px; border:1px solid rgba(214,180,255,.4); border-radius:18px; background:linear-gradient(180deg,rgba(26,14,44,.93),rgba(11,6,20,.95)); box-shadow:0 10px 40px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.04),0 0 24px color-mix(in srgb,var(--accent,#c98bff) 22%,transparent); pointer-events:auto; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+.sb-box::before { content:""; position:absolute; left:14px; right:14px; top:0; height:2px; background:linear-gradient(90deg,var(--accent,#c98bff),transparent 70%); }
+.sb-name { position:absolute; left:16px; top:-17px; min-width:96px; padding:6px 22px 6px 16px; font-size:13px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; color:#12081f; background:var(--accent,#c98bff); clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%); border-radius:6px 0 0 0; box-shadow:0 0 14px color-mix(in srgb,var(--accent,#c98bff) 55%,transparent); }
+.sb-name[hidden] { display:none; }
+.sb-text { margin:0; padding-top:6px; font-size:clamp(15px,4vw,19px); line-height:1.5; color:#f6efff; min-height:3em; white-space:pre-wrap; }
+.sb-box[data-caption="true"] .sb-text { text-align:center; font-style:italic; color:#e3d3ff; padding-top:0; }
+.sb-next { position:absolute; right:16px; bottom:8px; color:var(--accent,#c98bff); font-size:13px; animation:sbBob 1s ease-in-out infinite; }
+.sb-next[hidden] { display:none; }
+@keyframes sbBob { 50% { transform:translateY(3px); opacity:.6; } }
+.sb-skip { position:absolute; right:10px; top:-24px; min-height:44px; margin-top:-12px; padding:0 16px; color:#efe3ff; font:inherit; font-size:12px; letter-spacing:.08em; text-transform:uppercase; border:1px solid rgba(214,180,255,.4); border-radius:999px; background:rgba(13,8,21,.82); cursor:pointer; pointer-events:auto; touch-action:manipulation; }
+.sb-skip[hidden] { display:none; }
+.sb-interact { position:fixed; z-index:6; right:max(18px,env(safe-area-inset-right)); bottom:max(30px,env(safe-area-inset-bottom)); min-height:56px; max-width:calc(100vw - 190px); padding:10px 18px; display:none; align-items:center; gap:10px; color:#fbf6ff; font:inherit; font-size:15px; font-weight:600; border:1px solid rgba(214,180,255,.6); border-radius:16px; background:linear-gradient(100deg,rgba(78,34,124,.92),rgba(26,13,44,.92)); box-shadow:0 0 22px rgba(169,76,255,.3); cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+.sb-interact[data-open="true"] { display:flex; }
+.sb-interact kbd { padding:2px 8px; border-radius:6px; background:#f1e4ff; color:#1b0d2d; font:inherit; font-size:13px; font-weight:800; }
+.sb-interact kbd[hidden] { display:none; }
+body.story-busy .joystick { display:none !important; }
+
+body.story-busy .joystick, body.story-busy #fg-actions, body.story-busy .fg-keys, body.story-busy .fg-talk-prompt { display:none !important; }
+.fg-btn.talk, .fg-talk-prompt { display:none !important; }
+@media (pointer:coarse) {
+  .sb-interact { right:calc(max(18px,env(safe-area-inset-right)) + 88px); bottom:calc(max(20px,env(safe-area-inset-bottom)) + 66px); width:56px; height:56px; min-height:56px; max-width:56px; padding:0; border-radius:50%; justify-content:center; text-align:center; font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; gap:0; box-shadow:0 0 18px rgba(72,232,236,.35); border-color:#48e8ec; }
+  .sb-interact .sb-interact-label { font-size:10px; }
+}
+@media (pointer:coarse) { .sb-interact kbd { display:none; } }
+`;
+
+export function createStory({ THREE, group, camera, controls, characterRoot, toonGradient, colliders, ui }) {
+  /* ---------- DOM ---------- */
+  const style = document.createElement("style");
+  style.textContent = CSS;
+  document.head.appendChild(style);
+  const overlay = document.createElement("div");
+  overlay.className = "sb-overlay";
+  const root = document.createElement("div");
+  root.className = "sb-root";
+  root.setAttribute("aria-live", "polite");
+  root.innerHTML = `<div class="sb-choices"></div><div class="sb-box" role="button" tabindex="0" aria-label="Advance dialogue"><div class="sb-name"></div><p class="sb-text"></p><span class="sb-next" hidden>▼</span><button class="sb-skip" type="button" hidden>Skip ▸▸</button></div>`;
+  const interact = document.createElement("button");
+  interact.type = "button";
+  interact.className = "sb-interact";
+  interact.innerHTML = `<kbd>E</kbd><span class="sb-interact-label">Talk</span>`;
+  document.body.append(overlay, root, interact);
+  const el = {
+    choices: root.querySelector(".sb-choices"), box: root.querySelector(".sb-box"), name: root.querySelector(".sb-name"),
+    text: root.querySelector(".sb-text"), next: root.querySelector(".sb-next"), skip: root.querySelector(".sb-skip"),
+    label: interact.querySelector(".sb-interact-label")
+  };
+
+  /* ---------- state ---------- */
+  let data = null;
+  let loading = null;
+  let flags = createFlags({}, true);
+  let active = false;
+  let playerName = "ECHO-7";
+  let isEcho7 = true;
+  let npcs = [];
+  let npcGroup = null;
+  let nearest = null;
+  let currentNode = null;
+  let currentNpc = null;
+  let cutscene = null; // { beats, beat, line, t, saved }
+  let typed = "", full = "", typedCount = 0, typing = false, choiceList = [];
+  const busy = () => root.dataset.open === "true";
+  const sub = (s) => (s || "").replaceAll("{{player}}", playerName);
+  const speakerOf = (id) => data.speakers[id] || { name: id, color: "#c98bff" };
+
+  /* ---------- dialogue box ---------- */
+  function showLine(speakerId, text, { choices = [], canSkip = false } = {}) {
+    const sp = speakerOf(speakerId);
+    root.style.setProperty("--accent", sp.color);
+    el.box.style.setProperty("--accent", sp.color);
+    el.name.textContent = sub(sp.name);
+    el.name.hidden = !sp.name;
+    el.box.dataset.caption = sp.caption ? "true" : "false";
+    full = sub(text); typedCount = 0; typing = full.length > 0; el.text.textContent = "";
+    el.next.hidden = true;
+    el.skip.hidden = !canSkip;
+    choiceList = choices;
+    el.choices.replaceChildren();
+    root.dataset.open = "true";
+    overlay.dataset.open = "true";
+    document.body.classList.add("story-busy");
+    interact.dataset.open = "false";
+  }
+  function finishTyping() {
+    typing = false; typedCount = full.length; el.text.textContent = full;
+    if (choiceList.length) {
+      choiceList.forEach((choice, index) => {
+        const button = document.createElement("button");
+        button.type = "button"; button.className = "sb-choice";
+        button.innerHTML = `<b>${index + 1}</b>`;
+        button.append(document.createTextNode(sub(choice.text)));
+        button.addEventListener("click", (event) => { event.stopPropagation(); pickChoice(index); });
+        el.choices.appendChild(button);
+      });
+      el.next.hidden = true;
+    } else el.next.hidden = false;
+  }
+  function hideBox() {
+    root.dataset.open = "false"; overlay.dataset.open = "false";
+    el.choices.replaceChildren(); choiceList = []; typing = false;
+    document.body.classList.remove("story-busy");
+  }
+  function advance() {
+    if (!busy()) return;
+    if (typing) { finishTyping(); return; }
+    if (choiceList.length) return;
+    if (cutscene) { nextCutsceneLine(); return; }
+    const node = currentNode;
+    if (node?.next && !node.end) runNode(node.next); else closeConversation();
+  }
+  function pickChoice(index) {
+    const choice = choiceList[index];
+    if (!choice) return;
+    applySet(choice.set);
+    runNode(choice.next);
+  }
+  el.box.addEventListener("click", advance);
+  overlay.addEventListener("click", advance);
+  el.skip.addEventListener("click", (event) => { event.stopPropagation(); endCutscene(); });
+  interact.addEventListener("click", () => { if (nearest && !busy()) talk(nearest); });
+
+  /* ---------- node engine ---------- */
+  function applySet(set) { if (set) for (const [key, value] of Object.entries(set)) flags.set(key, value); }
+  function runNode(id, depth = 0) {
+    const node = data.nodes[id];
+    if (!node || depth > 8) { closeConversation(); return; }
+    if (node.branch) {
+      const hit = node.branch.find((b) => flags.test(b.if));
+      runNode(hit ? hit.next : node.branch[node.branch.length - 1].next, depth + 1);
+      return;
+    }
+    currentNode = node;
+    applySet(node.set);
+    const choices = (node.choices || []).filter((c) => flags.test(c.if) && (!c.only || (c.only === "echo7") === isEcho7));
+    showLine(node.speaker, node.text, { choices });
+    if (node.event?.questStart) {
+      const q = data.quest && data.quest.id === node.event.questStart ? data.quest : { id: node.event.questStart };
+      emitStoryEvent("questStart", { id: q.id, title: q.title || q.id, summary: q.summary || "" });
+    }
+  }
+  function talk(npc) {
+    currentNpc = npc;
+    const entry = npc.def.entry.find((e) => flags.test(e.if));
+    runNode(entry.node);
+  }
+  function closeConversation() {
+    const npc = currentNpc?.def?.id;
+    currentNode = null; currentNpc = null; hideBox();
+    if (npc) emitStoryEvent("talk", { type: "talk", npc });
+  }
+  function talkTo(id) {
+    const npc = npcs.find((n) => n.def.id === id);
+    if (npc && !busy() && !cutscene) talk(npc);
+  }
+
+  /* ---------- cutscene player ---------- */
+  const camFrom = new THREE.Vector3(), camTo = new THREE.Vector3(), lookFrom = new THREE.Vector3(), lookTo = new THREE.Vector3();
+  const lookNow = new THREE.Vector3();
+  function startBeat() {
+    const beat = cutscene.beats[cutscene.beat];
+    camFrom.fromArray(beat.cam.pos); lookFrom.fromArray(beat.cam.look);
+    camTo.fromArray((beat.to || beat.cam).pos); lookTo.fromArray((beat.to || beat.cam).look);
+    cutscene.t = 0; cutscene.dur = Math.max(0.01, (beat.to || beat.cam).move || 0.01);
+    cutscene.line = -1;
+    nextCutsceneLine();
+  }
+  function nextCutsceneLine() {
+    const beat = cutscene.beats[cutscene.beat];
+    cutscene.line += 1;
+    if (cutscene.line >= beat.lines.length) {
+      cutscene.beat += 1;
+      if (cutscene.beat >= cutscene.beats.length) { endCutscene(); return; }
+      startBeat(); return;
+    }
+    const line = beat.lines[cutscene.line];
+    showLine(line.speaker, line.text, { canSkip: true });
+  }
+  function startCutscene(id) {
+    const def = data.cutscenes[id];
+    if (!def) return;
+    cutscene = { def, beats: def.beats, beat: 0, line: -1, t: 0, dur: 1, saved: { pos: camera.position.clone(), target: controls.target.clone() } };
+    startBeat();
+  }
+  function endCutscene() {
+    if (!cutscene) return;
+    const { def, saved } = cutscene;
+    cutscene = null;
+    applySet(def.set);
+    camera.position.copy(saved.pos);
+    controls.target.copy(saved.target);
+    hideBox();
+  }
+
+  /* ---------- NPCs ---------- */
+  function outlined(geometry, material, parent, scale = 1.07) {
+    const mesh = new THREE.Mesh(geometry, material);
+    const hull = new THREE.Mesh(geometry, outlineMat);
+    hull.scale.setScalar(scale); hull.renderOrder = -1;
+    mesh.add(hull);
+    parent.add(mesh);
+    return mesh;
+  }
+  const outlineMat = new THREE.MeshBasicMaterial({ color: "#160d22", side: THREE.BackSide });
+  const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, gradientMap: toonGradient, ...extra });
+  function buildFigure(def) {
+    const g = new THREE.Group();
+    const body = toon(def.tint), accent = toon(def.accent, { emissive: def.accent, emissiveIntensity: 1.1 }), skin = toon("#d9b8a4");
+    const torso = outlined(new THREE.CapsuleGeometry(0.2, 0.62, 4, 10), body, g); torso.position.y = 0.78;
+    const legs = outlined(new THREE.CylinderGeometry(0.17, 0.13, 0.5, 10), body, g); legs.position.y = 0.26;
+    const head = outlined(new THREE.SphereGeometry(0.17, 14, 12), skin, g); head.position.y = 1.5;
+    const hair = outlined(new THREE.SphereGeometry(0.185, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), toon(def.id === "kaizen" ? "#17121f" : "#e9e2ff"), g, 1.05);
+    hair.position.y = 1.53;
+    const sash = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.02, 6, 20), accent); sash.rotation.x = Math.PI / 2; sash.position.y = 1.0; g.add(sash);
+    const tags = { head };
+    if (def.id === "kaizen") {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.95), accent); blade.position.set(0.16, 0.95, 0.16); blade.rotation.set(0.5, 0, 0.35); g.add(blade);
+    } else if (def.id === "cipher") {
+      const book = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 0.26), accent); book.position.set(0, 1.12, 0.38); book.rotation.x = -0.5; g.add(book); tags.book = book;
+      const owl = outlined(new THREE.SphereGeometry(0.075, 10, 8), toon("#ffe9a8", { emissive: "#ffd166", emissiveIntensity: 0.5 }), g, 1.1); owl.position.set(0.18, 1.72, 0); tags.owl = owl;
+    }
+    g.scale.setScalar(0.95);
+    return { g, tags };
+  }
+  function buildNpcs() {
+    npcGroup = new THREE.Group(); npcGroup.name = "Story NPCs"; group.add(npcGroup);
+    for (const def of data.npcs) {
+      const holder = new THREE.Group(); holder.position.set(def.pos[0], 0, def.pos[1]);
+      let parts = {};
+      if (def.kind === "orb") {
+        const orb = outlined(new THREE.SphereGeometry(0.2, 16, 12), toon(def.tint, { emissive: def.tint, emissiveIntensity: 1.6 }), holder, 1.12);
+        orb.position.y = 1.5; parts.orb = orb;
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.012, 6, 28), new THREE.MeshBasicMaterial({ color: def.tint }));
+        ring.position.y = 1.5; holder.add(ring); parts.ring = ring;
+      } else {
+        const built = buildFigure(def); holder.add(built.g); parts = built.tags; parts.fig = built.g;
+        if (def.id === "kaizen") { // Kage waits at her side: small placeholder wolf
+          const wolf = new THREE.Group();
+          const wb = outlined(new THREE.BoxGeometry(0.28, 0.26, 0.7), toon("#566083"), wolf); wb.position.y = 0.38;
+          const wh = outlined(new THREE.BoxGeometry(0.22, 0.2, 0.26), toon("#566083"), wolf); wh.position.set(0, 0.5, 0.42);
+          const eye = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.03), toon("#59e8ff", { emissive: "#59e8ff", emissiveIntensity: 2 })); eye.position.set(0, 0.54, 0.55); wolf.add(eye);
+          wolf.position.set(0.75, 0, 0.15); holder.add(wolf);
+          colliders.push({ x: def.pos[0] + 0.75, z: def.pos[1] + 0.15, r: 0.35, story: true });
+        }
+        colliders.push({ x: def.pos[0], z: def.pos[1], r: 0.55, story: true });
+      }
+      const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.1), new THREE.MeshBasicMaterial({ color: def.accent || def.tint }));
+      marker.position.y = def.kind === "orb" ? 2.05 : 2.05; holder.add(marker);
+      const floor = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.02, 6, 36), new THREE.MeshBasicMaterial({ color: def.accent || def.tint, transparent: true, opacity: 0.7 }));
+      floor.rotation.x = Math.PI / 2; floor.position.y = 0.03; holder.add(floor);
+      npcGroup.add(holder);
+      npcs.push({ def, holder, marker, floor, parts, yaw: Math.PI });
+    }
+  }
+  function destroyNpcs() {
+    for (let i = colliders.length - 1; i >= 0; i--) if (colliders[i].story) colliders.splice(i, 1);
+    if (npcGroup) {
+      npcGroup.traverse((o) => { o.geometry?.dispose?.(); if (o.material && o.material !== outlineMat) o.material.dispose?.(); });
+      npcGroup.removeFromParent();
+    }
+    npcGroup = null; npcs = [];
+  }
+
+  /* ---------- lifecycle ---------- */
+  async function load() {
+    if (data) return data;
+    loading ||= fetch("./src/story/act1.json").then((r) => { if (!r.ok) throw new Error("act1.json " + r.status); return r.json(); });
+    data = await loading;
+    flags = createFlags(data.flags, true);
+    return data;
+  }
+  async function enter({ characterName = "ECHO-7" } = {}) {
+    active = true;
+    playerName = characterName;
+    isEcho7 = characterName === "ECHO-7";
+    try { await load(); } catch (error) { console.warn("Story data unavailable", error); return; }
+    if (!active) return;
+    if (/[?&]story=reset/.test(location.search)) flags.reset();
+    buildNpcs();
+    if (!flags.has("intro_seen") || /[?&]story=intro/.test(location.search)) startCutscene("intro");
+  }
+  function exit() {
+    active = false;
+    cutscene = null; currentNode = null; currentNpc = null; nearest = null;
+    hideBox(); interact.dataset.open = "false";
+    destroyNpcs();
+  }
+
+  /* ---------- per-frame ---------- */
+  const tmp = new THREE.Vector3();
+  function ease(x) { return x * x * (3 - 2 * x); }
+  function update(delta, time) {
+    if (!active || !data) return { frozen: false, cutscene: false };
+    if (typing) {
+      typedCount = Math.min(full.length, typedCount + Math.max(1, Math.round(delta * 55)));
+      el.text.textContent = full.slice(0, typedCount);
+      if (typedCount >= full.length) finishTyping();
+    }
+    const px = characterRoot.position.x, pz = characterRoot.position.z;
+    let best = null, bestD = 2.5;
+    for (const npc of npcs) {
+      const wp = npc.holder.position;
+      const d = Math.hypot(wp.x - px, wp.z - pz);
+      if (npc.def.kind === "figure") {
+        const target = Math.atan2(px - wp.x, pz - wp.z);
+        const near = d < 4.5 || currentNpc === npc;
+        const goal = near ? target : (npc.def.id === "kaizen" || npc.def.id === "cipher" ? Math.atan2(-wp.x, -7.6 - wp.z) : Math.PI);
+        let diff = goal - npc.yaw; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        npc.yaw += diff * (1 - Math.exp(-5 * delta));
+        npc.parts.fig.rotation.y = npc.yaw;
+        npc.parts.fig.position.y = Math.sin(time * 1.6 + wp.x) * 0.012;
+        if (npc.parts.book) npc.parts.book.position.y = 1.12 + Math.sin(time * 2) * 0.03;
+        if (npc.parts.owl) npc.parts.owl.position.y = 1.72 + Math.sin(time * 3 + 1) * 0.015;
+      } else {
+        npc.parts.orb.position.y = 1.5 + Math.sin(time * 2.1) * 0.08;
+        npc.parts.ring.position.y = npc.parts.orb.position.y;
+        npc.parts.ring.rotation.set(time * 0.9, time * 1.3, 0);
+      }
+      npc.marker.position.y = 2.05 + Math.sin(time * 2.6 + wp.z) * 0.06;
+      npc.marker.rotation.y = time * 1.8;
+      npc.marker.visible = !busy();
+      npc.floor.material.opacity = 0.5 + Math.sin(time * 2.2) * 0.2;
+      if (d < bestD) { best = npc; bestD = d; }
+    }
+    nearest = best;
+    const showPrompt = Boolean(best) && !busy();
+    interact.dataset.open = showPrompt ? "true" : "false";
+    if (showPrompt) el.label.textContent = window.matchMedia("(pointer: coarse)").matches ? "Talk" : "Talk to " + best.def.label;
+    if (cutscene) {
+      cutscene.t = Math.min(cutscene.dur, cutscene.t + delta);
+      const k = ease(cutscene.t / cutscene.dur);
+      camera.position.lerpVectors(camFrom, camTo, k);
+      lookNow.lerpVectors(lookFrom, lookTo, k);
+      camera.lookAt(lookNow);
+      controls.target.copy(lookNow);
+      return { frozen: true, cutscene: true };
+    }
+    return { frozen: busy(), cutscene: false };
+  }
+
+  /* ---------- keyboard ---------- */
+  window.addEventListener("keydown", (event) => {
+    if (!active) return;
+    if (event.target?.matches?.("input, textarea, select, [contenteditable='true']")) return;
+    const key = event.key.toLowerCase();
+    if (busy()) {
+      if (key === " " || key === "enter" || key === "e") { event.preventDefault(); if (!event.repeat) advance(); }
+      else if (key === "escape" && cutscene) endCutscene();
+      else if (/^[1-9]$/.test(key) && choiceList.length && !typing) pickChoice(Number(key) - 1);
+    } else if (key === "e" && nearest && !event.repeat && !cutscene) {
+      event.preventDefault(); talk(nearest);
+    }
+  });
+
+  return {
+    enter, exit, update,
+    busy: () => busy(),
+    flags: () => flags,
+    skip: () => endCutscene(),
+    replayIntro: () => data && startCutscene("intro"),
+    talkTo,
+    npcPositions: () => npcs.map((n) => ({ id: n.def.id, x: n.holder.position.x, z: n.holder.position.z }))
+  };
+}

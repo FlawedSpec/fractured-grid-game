@@ -10,3 +10,5 @@
 - **Session 10 hair:** procedural three.js hair strands (no new assets); Vita's hair meshes are hidden.
 
 - **Session 11 plaza details:** procedural three.js props, holograms, Fracture landmark and particles (no new assets).
+
+- **Session 13 quest and combat:** procedural drones, beacons and HUD only (no new assets). Quest data is in src/quests/cracked_signal.json.

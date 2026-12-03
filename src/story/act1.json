@@ -1,0 +1,647 @@
+{
+  "id": "act1",
+  "title": "Act 1 \u00b7 The Hum",
+  "quest": {
+    "id": "cracked_signal",
+    "title": "Cracked Signal",
+    "summary": "Find and silence the three Dominion survey beacons scrambling The Fracture's signal."
+  },
+  "speakers": {
+    "narrator": {
+      "name": "",
+      "color": "#cbb8ff",
+      "caption": true
+    },
+    "player": {
+      "name": "{{player}}",
+      "color": "#c98bff"
+    },
+    "lumi": {
+      "name": "Lumi",
+      "color": "#59e8ff"
+    },
+    "kaizen": {
+      "name": "Kaizen",
+      "color": "#ff5c8a"
+    },
+    "cipher": {
+      "name": "Cipher",
+      "color": "#ffd166"
+    },
+    "scribe": {
+      "name": "Scribe",
+      "color": "#ffe9a8"
+    },
+    "kage": {
+      "name": "Kage",
+      "color": "#8fa3ff"
+    }
+  },
+  "flags": {
+    "intro_seen": false,
+    "talked_lumi": false,
+    "talked_kaizen": false,
+    "talked_cipher": false,
+    "kaizen_trust": 0,
+    "kaizen_ally": false,
+    "cipher_glyph_hint": false,
+    "quest_cracked_signal_started": false,
+    "drones_cleared": false,
+    "cracked_signal_complete": false
+  },
+  "cutscenes": {
+    "intro": {
+      "beats": [
+        {
+          "cam": {
+            "pos": [
+              0,
+              11,
+              -1.5
+            ],
+            "look": [
+              0,
+              5.5,
+              -7.6
+            ],
+            "move": 0
+          },
+          "to": {
+            "pos": [
+              0,
+              6.4,
+              1.8
+            ],
+            "look": [
+              0,
+              3.6,
+              -7.6
+            ],
+            "move": 6
+          },
+          "lines": [
+            {
+              "speaker": "narrator",
+              "text": "The Grid used to be one world."
+            },
+            {
+              "speaker": "narrator",
+              "text": "Then it cracked. Nobody alive agrees on why. The Dominion says accident. The Dominion says a lot of things."
+            }
+          ]
+        },
+        {
+          "cam": {
+            "pos": [
+              -5.5,
+              2.2,
+              -2.2
+            ],
+            "look": [
+              0,
+              3.4,
+              -7.6
+            ],
+            "move": 0
+          },
+          "to": {
+            "pos": [
+              -3.6,
+              1.9,
+              -3.4
+            ],
+            "look": [
+              0,
+              3.2,
+              -7.6
+            ],
+            "move": 5
+          },
+          "lines": [
+            {
+              "speaker": "narrator",
+              "text": "Neon Plaza. Lowline's open-air lung, and the one place the scanners rarely sweep."
+            },
+            {
+              "speaker": "narrator",
+              "text": "In the middle of it stands the split stone everyone calls The Fracture. People walk past it and pretend it's just a monument."
+            }
+          ]
+        },
+        {
+          "cam": {
+            "pos": [
+              4.6,
+              1.7,
+              6.4
+            ],
+            "look": [
+              2.6,
+              1.5,
+              3.1
+            ],
+            "move": 0
+          },
+          "to": {
+            "pos": [
+              3.9,
+              1.6,
+              5.4
+            ],
+            "look": [
+              2.6,
+              1.55,
+              3.1
+            ],
+            "move": 4
+          },
+          "lines": [
+            {
+              "speaker": "lumi",
+              "text": "Scanners are quiet. Plaza's clear. We made it, {{player}}!"
+            },
+            {
+              "speaker": "player",
+              "text": "Quiet is not the same as safe."
+            },
+            {
+              "speaker": "lumi",
+              "text": "Fine, fine. Then look up. The Fracture. Hear that?"
+            },
+            {
+              "speaker": "player",
+              "text": "It's humming. Lumi, it's humming in a pattern."
+            },
+            {
+              "speaker": "lumi",
+              "text": "Which means somebody here knows what it says. Let's go find them!"
+            }
+          ]
+        }
+      ],
+      "set": {
+        "intro_seen": true
+      }
+    }
+  },
+  "npcs": [
+    {
+      "id": "lumi",
+      "speaker": "lumi",
+      "label": "Lumi",
+      "pos": [
+        4.2,
+        1.5
+      ],
+      "kind": "orb",
+      "tint": "#59e8ff",
+      "entry": [
+        {
+          "if": {
+            "quest_cracked_signal_started": true
+          },
+          "node": "lumi_after"
+        },
+        {
+          "if": {
+            "talked_lumi": true
+          },
+          "node": "lumi_again"
+        },
+        {
+          "node": "lumi_1"
+        }
+      ]
+    },
+    {
+      "id": "kaizen",
+      "speaker": "kaizen",
+      "label": "Kaizen",
+      "pos": [
+        -3.4,
+        -5.3
+      ],
+      "kind": "figure",
+      "tint": "#2a2236",
+      "accent": "#ff5c8a",
+      "entry": [
+        {
+          "if": {
+            "talked_kaizen": true
+          },
+          "node": "kaizen_again"
+        },
+        {
+          "node": "kaizen_1"
+        }
+      ]
+    },
+    {
+      "id": "cipher",
+      "speaker": "cipher",
+      "label": "Cipher",
+      "pos": [
+        3.8,
+        -5.3
+      ],
+      "kind": "figure",
+      "tint": "#3a2a5c",
+      "accent": "#ffd166",
+      "entry": [
+        {
+          "if": {
+            "cracked_signal_complete": true
+          },
+          "node": "cipher_done"
+        },
+        {
+          "if": {
+            "drones_cleared": true
+          },
+          "node": "cipher_report"
+        },
+        {
+          "if": {
+            "quest_cracked_signal_started": true
+          },
+          "node": "cipher_after"
+        },
+        {
+          "if": {
+            "talked_cipher": true
+          },
+          "node": "cipher_again"
+        },
+        {
+          "node": "cipher_1"
+        }
+      ]
+    }
+  ],
+  "nodes": {
+    "lumi_1": {
+      "speaker": "lumi",
+      "text": "Okay, quick recon! The Fracture is humming a pattern, and I can't read it. Not even a little.",
+      "next": "lumi_2",
+      "set": {
+        "talked_lumi": true
+      }
+    },
+    "lumi_2": {
+      "speaker": "lumi",
+      "text": "What do you want to do?",
+      "choices": [
+        {
+          "text": "What are you picking up?",
+          "next": "lumi_scan"
+        },
+        {
+          "text": "Do you think this hum is real, or am I imagining it?",
+          "next": "lumi_real"
+        },
+        {
+          "text": "Who should we ask?",
+          "next": "lumi_ask"
+        }
+      ]
+    },
+    "lumi_scan": {
+      "speaker": "lumi",
+      "text": "Three spikes, evenly spaced, then a gap. The gap is the weird part. Like someone is cutting words out of a sentence.",
+      "next": "lumi_2"
+    },
+    "lumi_real": {
+      "speaker": "lumi",
+      "text": "I pinged it. It's real. And so are you. (Doubting is a very you thing to do. I'm saying that with love.)",
+      "next": "lumi_real2"
+    },
+    "lumi_real2": {
+      "speaker": "player",
+      "text": "I'll take the love. I'm still not sure about the rest.",
+      "next": "lumi_2"
+    },
+    "lumi_ask": {
+      "speaker": "lumi",
+      "text": "A swordswoman by the stone who hasn't moved in an hour, and a scholar with an owl, scribbling at the north wall. Pick one!",
+      "end": true
+    },
+    "lumi_again": {
+      "speaker": "lumi",
+      "text": "Swordswoman by the stone, scholar by the north wall. Or both! I'm not the boss of you.",
+      "end": true
+    },
+    "lumi_after": {
+      "speaker": "lumi",
+      "text": "Three beacons, and my scanner can already smell one! Don't wander far from me.",
+      "end": true
+    },
+    "kaizen_1": {
+      "speaker": "narrator",
+      "text": "A woman stands with her back to a lamp post, one hand on a sheathed katana. A grey cyber wolf watches you from the shadow behind her.",
+      "next": "kaizen_2"
+    },
+    "kaizen_2": {
+      "speaker": "kaizen",
+      "text": "Stop there. Scanners don't follow me, but they follow strangers.",
+      "choices": [
+        {
+          "text": "I'm not here to fight you.",
+          "next": "kaizen_peace",
+          "set": {
+            "kaizen_trust": "+1"
+          }
+        },
+        {
+          "text": "Who are you?",
+          "next": "kaizen_who"
+        },
+        {
+          "text": "You've been watching The Fracture for an hour.",
+          "next": "kaizen_watch",
+          "set": {
+            "kaizen_trust": "+1"
+          }
+        }
+      ]
+    },
+    "kaizen_peace": {
+      "speaker": "kaizen",
+      "text": "Good. Fighting is loud.",
+      "next": "kaizen_hum"
+    },
+    "kaizen_who": {
+      "speaker": "kaizen",
+      "text": "Kaizen. That's all you get for now.",
+      "next": "kaizen_hum"
+    },
+    "kaizen_watch": {
+      "speaker": "kaizen",
+      "text": "Hm. You notice things. That's rarer than it should be.",
+      "next": "kaizen_hum"
+    },
+    "kaizen_hum": {
+      "speaker": "kaizen",
+      "text": "The stone started humming three nights ago. The next morning, Dominion survey drones were over the rooftops. I don't believe in that kind of timing.",
+      "choices": [
+        {
+          "text": "I'm running from the Dominion too. They called me defective.",
+          "next": "kaizen_defect",
+          "set": {
+            "kaizen_trust": "+1"
+          }
+        },
+        {
+          "text": "Do you know what the hum says?",
+          "next": "kaizen_nohum"
+        },
+        {
+          "text": "I'll handle it. You don't have to be involved.",
+          "next": "kaizen_alone"
+        }
+      ]
+    },
+    "kaizen_defect": {
+      "speaker": "kaizen",
+      "text": "They branded me a traitor. We're built different. That doesn't make us broken.",
+      "next": "kaizen_wolf"
+    },
+    "kaizen_wolf": {
+      "speaker": "kage",
+      "text": "(Kage's ears flick toward you. He doesn't growl. From him, that is practically a hug.)",
+      "next": "kaizen_offer"
+    },
+    "kaizen_nohum": {
+      "speaker": "kaizen",
+      "text": "No. But the scholar by the north wall might. He talks a lot. Most of it is useful.",
+      "next": "kaizen_offer"
+    },
+    "kaizen_alone": {
+      "speaker": "kaizen",
+      "text": "Alone gets people hurt. I know that better than most. Not that I listen to myself.",
+      "next": "kaizen_offer"
+    },
+    "kaizen_offer": {
+      "speaker": "kaizen",
+      "text": "",
+      "branch": [
+        {
+          "if": {
+            "kaizen_trust": {
+              "gte": 2
+            }
+          },
+          "next": "kaizen_ally"
+        },
+        {
+          "next": "kaizen_cool"
+        }
+      ]
+    },
+    "kaizen_ally": {
+      "speaker": "kaizen",
+      "text": "If the scholar needs someone to watch his back, find me. I'll be near. I'm not saying I like it.",
+      "end": true,
+      "set": {
+        "talked_kaizen": true,
+        "kaizen_ally": true
+      }
+    },
+    "kaizen_cool": {
+      "speaker": "kaizen",
+      "text": "Go talk to the scholar. I'll keep an eye on the rooftops.",
+      "end": true,
+      "set": {
+        "talked_kaizen": true
+      }
+    },
+    "kaizen_again": {
+      "speaker": "kaizen",
+      "text": "",
+      "branch": [
+        {
+          "if": {
+            "quest_cracked_signal_started": true,
+            "kaizen_ally": true
+          },
+          "next": "kaizen_after_ally"
+        },
+        {
+          "if": {
+            "quest_cracked_signal_started": true
+          },
+          "next": "kaizen_after"
+        },
+        {
+          "if": {
+            "kaizen_ally": true
+          },
+          "next": "kaizen_again_ally"
+        },
+        {
+          "next": "kaizen_again_cool"
+        }
+      ]
+    },
+    "kaizen_again_ally": {
+      "speaker": "kaizen",
+      "text": "Scholar's at the north wall. I'm watching the rooftops.",
+      "end": true
+    },
+    "kaizen_again_cool": {
+      "speaker": "kaizen",
+      "text": "Scholar's at the north wall. I'm busy.",
+      "end": true
+    },
+    "kaizen_after_ally": {
+      "speaker": "kaizen",
+      "text": "Beacons. I'll cover the south rooftops. You take the plaza floor. Don't be a hero. Be quick.",
+      "end": true
+    },
+    "kaizen_after": {
+      "speaker": "kaizen",
+      "text": "Beacons. Dominion hardware looks like a black glass pin. Don't touch one without a plan.",
+      "end": true
+    },
+    "cipher_1": {
+      "speaker": "narrator",
+      "text": "A young man is drawing glowing glyphs in the air beside The Fracture's north wall. A small mechanical owl rides his shoulder.",
+      "next": "cipher_2"
+    },
+    "cipher_2": {
+      "speaker": "cipher",
+      "text": "Please don't breathe on the glyphs. It took me twenty minutes to make them agree with each other.",
+      "next": "cipher_3"
+    },
+    "cipher_3": {
+      "speaker": "scribe",
+      "text": "Twenty-six, actually.",
+      "next": "cipher_4"
+    },
+    "cipher_4": {
+      "speaker": "cipher",
+      "text": "Scribe corrects me for a living. Anyway. You have the look of someone who heard the hum and followed it.",
+      "choices": [
+        {
+          "text": "Can you read it?",
+          "next": "cipher_read"
+        },
+        {
+          "text": "The Dominion says The Fracture was an accident.",
+          "next": "cipher_dominion"
+        },
+        {
+          "text": "Just tell me what to do.",
+          "next": "cipher_direct"
+        }
+      ]
+    },
+    "cipher_read": {
+      "speaker": "cipher",
+      "text": "Read? It's the Grid's original language, the old rune-code. The magic and the programming were always one language. This is a sentence, and someone has been tearing out the middle.",
+      "next": "cipher_glyph",
+      "set": {
+        "cipher_glyph_hint": true
+      }
+    },
+    "cipher_dominion": {
+      "speaker": "cipher",
+      "text": "The Dominion also says the lights are on for your safety. I trust their account of the Fracture about as far as I can throw a Spire.",
+      "next": "cipher_glyph"
+    },
+    "cipher_direct": {
+      "speaker": "cipher",
+      "text": "Mm. Refreshing. Fine, the short version.",
+      "next": "cipher_glyph"
+    },
+    "cipher_glyph": {
+      "speaker": "cipher",
+      "text": "Dominion survey beacons are scattered around this plaza. Black glass pins. They are jamming the signal and eating the missing glyph. Silence the beacons and the sentence may finish itself.",
+      "next": "cipher_choice"
+    },
+    "cipher_choice": {
+      "speaker": "cipher",
+      "text": "Three of them. Will you do it?",
+      "choices": [
+        {
+          "text": "Yes. I'll silence them.",
+          "next": "cipher_yes"
+        },
+        {
+          "text": "What's in it for you?",
+          "next": "cipher_why"
+        },
+        {
+          "text": "Not yet. Let me look around first.",
+          "next": "cipher_wait"
+        }
+      ]
+    },
+    "cipher_why": {
+      "speaker": "cipher",
+      "text": "Honestly? Someone wrote this to be read, and I intend to be the one who does. Also, it may say who split the Grid. That's relevant to everyone.",
+      "next": "cipher_choice"
+    },
+    "cipher_wait": {
+      "speaker": "cipher",
+      "text": "Sensible. I'll be here. Scribe will keep a tally of my sighs.",
+      "end": true,
+      "set": {
+        "talked_cipher": true
+      }
+    },
+    "cipher_yes": {
+      "speaker": "cipher",
+      "text": "Wonderful. Scribe, mark the north wall.",
+      "next": "cipher_yes2",
+      "set": {
+        "talked_cipher": true
+      }
+    },
+    "cipher_yes2": {
+      "speaker": "scribe",
+      "text": "Marked. Three beacons. Do not touch them barehanded.",
+      "next": "cipher_yes3"
+    },
+    "cipher_yes3": {
+      "speaker": "narrator",
+      "text": "NEW QUEST \u00b7 Cracked Signal. Find and silence the three Dominion survey beacons.",
+      "end": true,
+      "set": {
+        "quest_cracked_signal_started": true
+      },
+      "event": {
+        "questStart": "cracked_signal"
+      }
+    },
+    "cipher_again": {
+      "speaker": "cipher",
+      "text": "Back already? The beacons are still humming, if you're ready.",
+      "next": "cipher_choice"
+    },
+    "cipher_after": {
+      "speaker": "cipher",
+      "text": "Three black glass pins. Bring me silence, and I'll bring you a sentence.",
+      "end": true
+    },
+    "cipher_report": {
+      "speaker": "cipher",
+      "text": "The hum just changed. Hear that? The gap is closing.",
+      "next": "cipher_report2"
+    },
+    "cipher_report2": {
+      "speaker": "scribe",
+      "text": "Glyph restored. The sentence is still incomplete, but it is a start.",
+      "next": "cipher_report3"
+    },
+    "cipher_report3": {
+      "speaker": "cipher",
+      "text": "You actually did it. I owe you a better thank-you than that, but I'm already reading. Come back if the stone speaks again.",
+      "end": true
+    },
+    "cipher_done": {
+      "speaker": "cipher",
+      "text": "Still reading. I'll find you if it turns into a paragraph.",
+      "end": true
+    }
+  }
+}

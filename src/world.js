@@ -1,5 +1,6 @@
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { addZoneDetails } from './zonedetails.js';
+import { createStory } from './dialogue.js';
 
 export function createWorld({
   THREE,
@@ -246,6 +247,7 @@ export function createWorld({
     hz: length / 2 + 0.25
   }))];
   const baseColliderCount = colliders.length;
+  const story = createStory({ THREE, group, camera, controls, characterRoot, toonGradient, colliders, ui });
   let zoneDetails = null;
   let active = false;
   let figure = null;
@@ -437,7 +439,8 @@ export function createWorld({
   }
 
   function enter({
-    figure: selectedFigure
+    figure: selectedFigure,
+    characterName
   }) {
     if (active) return;
     saveControls();
@@ -486,11 +489,13 @@ export function createWorld({
     camera.position.set(2.6, 2.8, 9.5);
     controls.update();
     cameraOffset.copy(camera.position).sub(controls.target);
+    story.enter({ characterName });
   }
 
   function exit() {
     if (!active) return;
     active = false;
+    story.exit();
     colliders.length = baseColliderCount;
     zoneDetails?.dispose();
     zoneDetails = null;
@@ -540,10 +545,19 @@ export function createWorld({
   function update(delta, time) {
     if (!active) return;
     zoneDetails?.update(delta, time);
+    const st = story.update(delta, time);
+    if (st.cutscene) {
+      animateRig(delta, time, false, false);
+      figure?.userData.vrmController?.update(delta, 0);
+      pylonRing.rotation.z = time * 0.35;
+      pylonCore.rotation.y = time * 0.5;
+      shards.rotation.y = time * 0.045;
+      return;
+    }
     const keyX = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
     const keyY = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
-    const inputX = keyX || moveX;
-    const inputY = keyY || moveY;
+    const inputX = st.frozen ? 0 : keyX || moveX;
+    const inputY = st.frozen ? 0 : keyY || moveY;
     const inputLength = Math.hypot(inputX, inputY);
     const moving = inputLength > 0.08;
     controls.update();
@@ -593,7 +607,10 @@ export function createWorld({
     enter,
     exit,
     isActive: () => active,
+    story,
     update,
+    collides: (x, z) => collides(x, z),
+    setFacing(a) { yaw = a; characterRoot.rotation.y = a; },
     resize() {}
   };
 }

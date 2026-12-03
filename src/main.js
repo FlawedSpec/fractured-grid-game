@@ -10,6 +10,9 @@ import {
   createCustomFigure, applyCustomLook, loadCustomLook, saveCustomLook, randomCustomLook
 } from "./custom.js";
 import { createWorld } from "./world.js";
+import { onQuestStart } from "./dialogue.js";
+import { createQuests } from "./quest.js";
+import { createCombat } from "./combat.js";
 
 const canvas = document.querySelector("#scene");
 const status = document.querySelector("#status");
@@ -331,6 +334,63 @@ const world = createWorld({
   creatorObjects: [platform, floor, grid],
   ui: { enterButton, backButton, hud: worldHud, hudHint: worldHint, joystick, joystickBase, stick: joystickStick, bottomUI, editor }
 });
+function routeEvent(ev) {
+  if (ev.type === "spawnEnemies") {
+    pendingSpawn = ev;
+    flushSpawn();
+    return;
+  }
+  combat.onQuestEvent(ev);
+  if (ev.type === "defeat") quests.notify(ev);
+  if (ev.type === "interact") world.story.talkTo(ev.npc);
+  const flags = world.story.flags();
+  if (flags && ev.type === "objectiveChanged") {
+    if (ev.step >= 3) flags.set("drones_cleared", true);
+  }
+  if (flags && ev.type === "questComplete" && ev.id === "cracked_signal") {
+    flags.set("drones_cleared", true);
+    flags.set("cracked_signal_complete", true);
+  }
+}
+let pendingSpawn = null;
+function flushSpawn() {
+  if (!pendingSpawn) return;
+  if (world.story?.busy()) return;
+  combat.onQuestEvent(pendingSpawn);
+  pendingSpawn = null;
+}
+function syncStoryFlags(def, state) {
+  const flags = world.story.flags();
+  if (!flags || !state) return;
+  if (state.done?.includes("cracked_signal")) {
+    flags.set("drones_cleared", true);
+    flags.set("cracked_signal_complete", true);
+    return;
+  }
+  if (!state.active || !def) return;
+  if (state.active.step >= 3) flags.set("drones_cleared", true);
+}
+function queueResumeSpawn(def, state) {
+  if (!state?.active || !def) return;
+  const obj = def.objectives[state.active.step];
+  if (obj?.type === "defeat" && obj.spawn) {
+    pendingSpawn = { type: "spawnEnemies", enemy: obj.enemy, count: obj.spawn.count ?? Math.max(0, (obj.count || 0) - (state.active.progress || 0)), at: { x: obj.spawn.x, z: obj.spawn.z, radius: obj.spawn.radius ?? 3 } };
+    flushSpawn();
+  }
+}
+const quests = createQuests({ scene, THREE, ui: { hud: worldHud }, onEvent: routeEvent, talkMode: "external" });
+const combat = createCombat({ scene, THREE, camera, player: characterRoot, canvas, toonGradient,
+  collides: world.collides, setFacing: world.setFacing, ui: { backButton }, onEvent: routeEvent });
+onQuestStart(({ title }) => {
+  worldHint.textContent = "New quest: " + title;
+  worldHint.classList.remove("fade");
+  window.clearTimeout(worldHint.fadeTimer);
+  worldHint.fadeTimer = window.setTimeout(() => worldHint.classList.add("fade"), 6000);
+});
+window.addEventListener("talk", (event) => {
+  const npc = event.detail?.npc;
+  if (npc) quests.notify({ type: "talk", npc });
+});
 enterButton.addEventListener("click", () => {
   const figure = selectedCharacter === "create" ? customFigure : echoFigure();
   const characterName = selectedCharacter === "create" ? (customLook.name.trim() || "Custom") : "ECHO-7";
@@ -341,9 +401,19 @@ enterButton.addEventListener("click", () => {
   worldCharacter.textContent = characterName;
   bodyElement.classList.add("world-mode");
   world.enter({ figure, characterName });
+  combat.setCharacter(characterName === "ECHO-7" ? "echo7" : "echo7");
+  combat.setActive(true);
+  quests.setActive(true);
+  quests.load("./src/quests/cracked_signal.json").then((def) => {
+    syncStoryFlags(def, quests.getState());
+    queueResumeSpawn(def, quests.getState());
+  }).catch((error) => console.warn("Quest data unavailable", error));
 });
 backButton.addEventListener("click", () => {
   world.exit();
+  combat.setActive(false);
+  quests.setActive(false);
+  pendingSpawn = null;
   bodyElement.classList.remove("world-mode");
   setSelectedCharacter(selectedCharacter);
 });
@@ -360,6 +430,10 @@ loadEcho7Vrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderP
   if (!world.isActive()) setSelectedCharacter(selectedCharacter);
   else group.visible = false;
 }).catch((error) => { console.warn("Skinned ECHO-7 failed to load; keeping the built-in model.", error); echoVrmFailed = true; if (!world.isActive()) setSelectedCharacter(selectedCharacter); });
+window.__world = world;
+window.__characterRoot = characterRoot;
+window.__quests = quests;
+window.__combat = combat;
 const clock = new THREE.Clock();
 const initialY = characterRoot.position.y;
 function resize() {
@@ -378,6 +452,11 @@ function animate() {
   const time = clock.elapsedTime;
   if (world.isActive()) {
     world.update(delta, time);
+    const busy = world.story.busy();
+    combat.setPaused(busy);
+    if (!busy) flushSpawn();
+    combat.update(delta, time);
+    quests.update(delta, characterRoot.position);
   } else {
     if (currentVrm && vrmWrapper?.visible) currentVrm.update(delta);
     const visibleFigure = selectedCharacter === "create" ? customFigure : echoFigure();

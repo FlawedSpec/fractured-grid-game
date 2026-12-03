@@ -1,0 +1,28 @@
+{
+  "id": "cracked_signal",
+  "title": "Cracked Signal",
+  "zone": "Neon Plaza",
+  "summary": "Find and silence the three Dominion survey beacons scrambling The Fracture's signal.",
+  "npcs": {
+    "cipher": {
+      "name": "Cipher",
+      "x": 3.8,
+      "z": -5.3,
+      "color": "#ffd166",
+      "line": "The hum just changed. Bring me silence, and I'll bring you a sentence."
+    },
+    "lumi": { "name": "Lumi", "x": 4.2, "z": 1.5, "color": "#59e8ff", "line": "Three beacons, and my scanner can already smell one!" },
+    "kaizen": { "name": "Kaizen", "x": -3.4, "z": -5.3, "color": "#ff5c8a", "line": "Beacons. Dominion hardware looks like a black glass pin." }
+  },
+  "objectives": [
+    { "type": "goto", "text": "Approach The Fracture", "x": 0, "z": -4.8, "r": 2.0 },
+    { "type": "collect", "text": "Silence the survey beacons", "item": "survey_beacon", "count": 3,
+      "color": "#1a1228", "accent": "#b64cff",
+      "spawn": [ { "x": -4.2, "z": -10.0 }, { "x": 4.2, "z": -10.0 }, { "x": 0, "z": -4.2 } ] },
+    { "type": "defeat", "text": "Destroy the drones guarding them", "enemy": "glitch_drone", "count": 3,
+      "spawn": { "x": 0, "z": -7.6, "count": 3, "radius": 4.2 } },
+    { "type": "talk", "text": "Report back to Cipher", "npc": "cipher" }
+  ],
+  "reward": { "text": "The missing glyph begins to return", "xp": 100 },
+  "complete": "The Fracture's hum steadies. Cipher is already reading the restored glyph."
+}
