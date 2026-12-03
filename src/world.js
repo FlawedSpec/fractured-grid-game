@@ -347,6 +347,92 @@ export function createWorld({
     saved.lights = scene.children.filter((object) => object.isHemisphereLight || object.isDirectionalLight || object.isPointLight).map((light) => [light, light.intensity]);
   }
 
+
+  /* ---- Procedural skeleton: groups the rigid toon meshes into hip/knee/shoulder/elbow pivots at runtime. ---- */
+  let rig = null;
+  const rigBox = new THREE.Box3();
+  const rigCenter = new THREE.Vector3();
+  const rigBase = new THREE.Vector3();
+  let gaitPhase = 0;
+  let runBlend = 0;
+
+  function buildRig(fig) {
+    fig.updateWorldMatrix(true, true);
+    fig.getWorldPosition(rigBase);
+    const mk = (parent, x, y, z) => {
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      parent.add(g);
+      return g;
+    };
+    const r = { fig, items: [], pivots: [], hip: {}, knee: {}, shoulder: {}, elbow: {} };
+    for (const side of [-1, 1]) {
+      r.hip[side] = mk(fig, side * 0.155, 1.14, 0);
+      r.knee[side] = mk(r.hip[side], side * -0.005, -0.45, 0);
+      r.knee[side].position.set(0, 0.69 - 1.14, 0);
+      r.shoulder[side] = mk(fig, side * 0.3, 1.76, 0);
+      r.elbow[side] = mk(r.shoulder[side], 0.09 * side, 1.48 - 1.76, 0.005);
+      r.pivots.push(r.hip[side], r.shoulder[side]);
+    }
+    const objs = [];
+    fig.traverse((o) => { if (o !== fig && (o.isMesh || o.isLight || o.parent && !o.isGroup && o.children.length === 0)) objs.push(o); });
+    for (const o of objs) {
+      if (o.parent === fig && r.pivots.includes(o)) continue;
+      if (o.isMesh) {
+        rigBox.setFromObject(o);
+        if (rigBox.isEmpty()) continue;
+        rigBox.getCenter(rigCenter);
+        rigCenter.sub(rigBase);
+      } else {
+        o.getWorldPosition(rigCenter);
+        rigCenter.sub(rigBase);
+      }
+      const side = rigCenter.x < 0 ? -1 : 1;
+      const ax = Math.abs(rigCenter.x);
+      let target = null;
+      if (rigCenter.y < 1.12 && ax > 0.03) target = rigCenter.y < 0.68 ? r.knee[side] : r.hip[side];
+      else if (ax > 0.25 && rigCenter.y > 1.1 && rigCenter.y < 1.9) target = rigCenter.y < 1.46 ? r.elbow[side] : r.shoulder[side];
+      if (!target) continue;
+      r.items.push([o, o.parent]);
+      target.attach(o);
+    }
+    return r;
+  }
+
+  function releaseRig() {
+    if (!rig) return;
+    for (const g of [...Object.values(rig.hip), ...Object.values(rig.knee), ...Object.values(rig.shoulder), ...Object.values(rig.elbow)]) g.rotation.set(0, 0, 0);
+    rig.fig.position.set(0, 0, 0);
+    for (const [o, parent] of rig.items) parent.attach(o);
+    for (const side of [-1, 1]) rig.fig.remove(rig.hip[side], rig.shoulder[side]);
+    rig = null;
+  }
+
+  function animateRig(delta, time, moving, run) {
+    if (!rig) return;
+    const k = 1 - Math.exp(-8 * delta);
+    runBlend += ((run && moving ? 1 : 0) - runBlend) * k;
+    const w = walkAmount;
+    gaitPhase += delta * (moving ? (7.4 + 4.2 * runBlend) * (0.6 + 0.4 * w) : 0);
+    const breathe = Math.sin(time * 1.6);
+    const legAmp = (0.5 + 0.5 * runBlend) * w;
+    const armAmp = (0.42 + 0.55 * runBlend) * w;
+    for (const side of [-1, 1]) {
+      const ph = gaitPhase + (side > 0 ? 0 : Math.PI);
+      const s = Math.sin(ph);
+      const c = Math.cos(ph);
+      /* Rotation about X with +Z forward: negative x-rotation swings the limb forward. */
+      rig.hip[side].rotation.x = -s * legAmp + 0.02 * breathe * (1 - w);
+      rig.knee[side].rotation.x = Math.max(0, c) * (0.7 + 0.8 * runBlend) * w + 0.0;
+      rig.shoulder[side].rotation.x = s * armAmp + 0.03 * breathe * (1 - w);
+      rig.shoulder[side].rotation.z = side * (0.05 + 0.02 * breathe * (1 - w));
+      rig.elbow[side].rotation.x = -(0.15 + 0.5 * runBlend) * w - 0.08 * (1 - w) * (1 + breathe) * 0.5 - Math.max(0, -s) * 0.3 * runBlend * w;
+    }
+    rig.fig.rotation.x = -(0.04 + 0.12 * runBlend) * w;
+    rig.fig.rotation.y = Math.sin(gaitPhase) * 0.07 * w;
+    rig.fig.position.y = -Math.abs(Math.sin(gaitPhase)) * 0.0 + Math.abs(Math.cos(gaitPhase)) * (0.035 + 0.04 * runBlend) * w + breathe * 0.006 * (1 - w);
+  }
+
   function enter({
     figure: selectedFigure
   }) {
@@ -374,6 +460,9 @@ export function createWorld({
       figure.rotation.set(0, 0, 0);
       figure.scale.set(1, 1, 1);
       figure.visible = true;
+      rig = buildRig(figure);
+      gaitPhase = 0;
+      runBlend = 0;
     }
     scene.fog = new THREE.FogExp2("#13091e", 0.013);
     camera.far = 200;
@@ -397,6 +486,7 @@ export function createWorld({
   function exit() {
     if (!active) return;
     active = false;
+    releaseRig();
     keys.clear();
     moveX = 0;
     moveY = 0;
@@ -476,12 +566,8 @@ export function createWorld({
     } else {
       walkAmount *= Math.exp(-5 * delta);
     }
-    const bob = moving ? Math.abs(Math.sin(time * (run ? 12 : 8))) * 0.055 : Math.sin(time * 1.5) * 0.018;
-    characterRoot.position.y = 0.2 + bob;
-    if (figure) {
-      figure.rotation.x = moving ? -0.035 * walkAmount : 0;
-      figure.rotation.z = moving ? Math.sin(time * 8) * 0.012 * walkAmount : 0;
-    }
+    characterRoot.position.y = 0.2;
+    animateRig(delta, time, moving, run);
     desiredTarget.set(characterRoot.position.x, 1.48, characterRoot.position.z);
     controls.target.lerp(desiredTarget, 1 - Math.exp(-5 * delta));
     cameraOffset.copy(camera.position).sub(controls.target);
