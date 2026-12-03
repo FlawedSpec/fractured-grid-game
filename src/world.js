@@ -1,5 +1,5 @@
-import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
-import { addZoneDetails } from './zonedetails.js';
+import { buildLowline } from "./lowline/region.js";
+import { RADIUS, NPC_ANCHORS } from "./lowline/layout.js";
 import { createStory } from './dialogue.js';
 
 export function createWorld({
@@ -65,190 +65,13 @@ export function createWorld({
     }
     return mesh;
   }
-  /* CC0 night sky and concrete textures from Poly Haven. */
-  const nightBackground = new THREE.Color("#090610");
-  let skyTexture = null;
-  let nightEnvironment = null;
-  let environmentTarget = null;
-  let assetsStarted = false;
-  const plazaMaterial = new THREE.MeshStandardMaterial({
-    color: "#777084", roughness: 0.86, metalness: 0,
-    normalScale: new THREE.Vector2(0.75, 0.75),
-    emissive: "#21182f", emissiveIntensity: 0.16
-  });
-  const surroundMaterial = plazaMaterial.clone();
-  surroundMaterial.color.set("#40394e");
-  const plazaFloor = outlinedMesh(new THREE.PlaneGeometry(30, 30), plazaMaterial, [0, -0.08, 0], null, false);
-  plazaFloor.rotation.x = -Math.PI / 2;
-  const surround = outlinedMesh(new THREE.PlaneGeometry(320, 320), surroundMaterial, [0, -0.10, 0], null, false);
-  surround.rotation.x = -Math.PI / 2;
-  /* Scale UVs rather than duplicate textures for the surrounding ground. */
-  for (const [mesh, scale] of [[plazaFloor, 8], [surround, 320 / 30 * 8]]) {
-    const uv = mesh.geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * scale, uv.getY(i) * scale);
-    mesh.geometry.setAttribute("uv2", uv.clone());
-  }
-  function applyNightSky() {
-    /* Use the original equirectangular HDR for sharp stars; PMREM is filtered for IBL. */
-    scene.background = skyTexture || nightBackground;
-    scene.environment = nightEnvironment;
-    scene.backgroundIntensity = 0.25;
-    scene.backgroundBlurriness = 0;
-    scene.environmentIntensity = 1.0;
-  }
-  function loadNightAssets() {
-    if (assetsStarted) return;
-    assetsStarted = true;
-    const loader = new THREE.TextureLoader();
-    const groundMaterials = [plazaMaterial, surroundMaterial];
-    const maps = [
-      ["large_floor_tiles_02_diff_2k.jpg", THREE.SRGBColorSpace, ["map"]],
-      ["large_floor_tiles_02_nor_gl_2k.jpg", THREE.NoColorSpace, ["normalMap"]],
-      ["large_floor_tiles_02_arm_2k.jpg", THREE.NoColorSpace, ["aoMap", "roughnessMap", "metalnessMap"]]
-    ];
-    for (const [file, colorSpace, slots] of maps) {
-      loader.load("./assets/world/" + file, (texture) => {
-        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-        texture.colorSpace = colorSpace;
-        texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-        texture.needsUpdate = true;
-        for (const material of groundMaterials) {
-          for (const slot of slots) material[slot] = texture;
-          if (slots.includes("metalnessMap")) material.metalness = 1;
-          material.needsUpdate = true;
-        }
-      }, undefined, () => console.warn("Neon Plaza: missing " + file));
-    }
-    new HDRLoader().load("./assets/world/qwantani_night_puresky_2k.hdr", (texture) => {
-      let pmrem;
-      try {
-        texture.mapping = THREE.EquirectangularReflectionMapping;
-        pmrem = new THREE.PMREMGenerator(renderer);
-        environmentTarget = pmrem.fromEquirectangular(texture);
-        nightEnvironment = environmentTarget.texture;
-        skyTexture = texture;
-        if (active) applyNightSky();
-      } catch (error) {
-        texture.dispose();
-        console.warn("Neon Plaza: HDR environment unavailable", error);
-      } finally {
-        if (pmrem) pmrem.dispose();
-      }
-    }, undefined, () => console.warn("Neon Plaza: night sky unavailable"));
-  }
-  const floorRing = new THREE.Mesh(new THREE.TorusGeometry(13.8, 0.035, 6, 128), new THREE.MeshBasicMaterial({
-    color: "#a947ee",
-    transparent: true,
-    opacity: 0.8
-  }));
-  floorRing.rotation.x = Math.PI / 2;
-  floorRing.position.y = -0.025;
-  group.add(floorRing);
-  /* Perimeter towers, with their repeated window slits instanced in one draw call. */
-  const buildings = [
-    [-12, 2.6, -10, 3.3, 5.2, 3.2],
-    [-7, 3.5, -12, 3.6, 7, 3],
-    [0, 2.4, -12, 4.2, 4.8, 3],
-    [7, 3.1, -12, 3.4, 6.2, 3.5],
-    [12, 2.5, -9, 3.4, 5, 3.2],
-    [-12, 2.8, 10, 3.6, 5.5, 3.2],
-    [-7, 3.3, 12, 4.2, 6.5, 3.2],
-    [1, 2.5, 12, 3.6, 4.8, 3],
-    [8, 2.8, 12, 4.2, 5.6, 3.4],
-    [12, 2.5, 8, 3.2, 4.7, 3]
-  ];
-  buildings.forEach(([x, z, depth, width, height, length], index) => {
-    const body = outlinedMesh(boxGeometry, index % 2 ? materials.buildingAlt : materials.building, [x, height / 2 - 0.06, depth], [width, height, length]);
-    body.rotation.y = (index % 3) * 0.08;
-    outlinedMesh(boxGeometry, materials.trim, [x, height - 0.12, depth], [width + 0.08, 0.12, length + 0.08], false);
-  });
-  const windowGeometry = new THREE.BoxGeometry(0.11, 0.48, 0.035);
-  const windowMaterials = [materials.violet, materials.cyan, materials.magenta];
-  const windowInstances = windowMaterials.map((material) => {
-    const instance = new THREE.InstancedMesh(windowGeometry, material, 120);
-    instance.count = 0;
-    instance.frustumCulled = false;
-    group.add(instance);
-    return instance;
-  });
-  const temp = new THREE.Object3D();
-  const counts = [0, 0, 0];
-  buildings.forEach(([x, z, depth, width, height, length], buildingIndex) => {
-    const columns = Math.max(2, Math.floor(width / 0.55));
-    const rows = Math.max(2, Math.floor((height - 1) / 0.82));
-    for (let row = 0; row < rows; row += 1) {
-      for (let column = 0; column < columns; column += 1) {
-        if ((row + column + buildingIndex) % 3 === 0) continue;
-        const colorIndex = (row + column + buildingIndex) % 3;
-        const instance = windowInstances[colorIndex];
-        const index = counts[colorIndex]++;
-        if (index >= instance.instanceMatrix.count) continue;
-        temp.position.set(x - width / 2 + 0.28 + column * 0.48, 0.55 + row * 0.78, depth + length / 2 + 0.035);
-        temp.scale.set(1, 1, 1);
-        temp.updateMatrix();
-        instance.setMatrixAt(index, temp.matrix);
-      }
-    }
-  });
-  windowInstances.forEach((instance, index) => {
-    instance.count = counts[index];
-    instance.instanceMatrix.needsUpdate = true;
-  });
-  /* Holo-pylon and concentric rings. */
-  outlinedMesh(new THREE.CylinderGeometry(0.9, 1.2, 0.24, 8), materials.trim, [0, 0.04, 0], null);
-  outlinedMesh(new THREE.CylinderGeometry(0.16, 0.34, 3.6, 6), materials.pylon, [0, 1.92, 0], null);
-  const pylonCore = outlinedMesh(new THREE.OctahedronGeometry(0.48, 0), materials.violet, [0, 3.2, 0], null);
-  const pylonRing = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.025, 8, 48), new THREE.MeshBasicMaterial({
-    color: "#49edf2"
-  }));
-  pylonRing.position.y = 3.15;
-  pylonRing.rotation.x = Math.PI / 2.8;
-  group.add(pylonRing);
-  /* Floating shards share geometry and material through InstancedMesh. */
-  const shardGeometry = new THREE.OctahedronGeometry(0.24, 0);
-  const shardMaterial = new THREE.MeshToonMaterial({
-    color: "#c56aff",
-    gradientMap: toonGradient,
-    emissive: "#8a32ca",
-    emissiveIntensity: 1.2
-  });
-  const shardPositions = [
-    [-3.5, 2.0, -2],
-    [3.2, 2.6, -1.5],
-    [-4.2, 1.6, 3],
-    [4.4, 2.1, 3],
-    [-2.2, 3.1, 4],
-    [2.1, 2.8, 4.6],
-    [-5.2, 2.4, -4.2],
-    [5.1, 1.7, -4]
-  ];
-  const shards = new THREE.InstancedMesh(shardGeometry, shardMaterial, shardPositions.length);
-  shards.frustumCulled = false;
-  shardPositions.forEach((position, index) => {
-    temp.position.set(...position);
-    temp.rotation.set(index * 0.3, index * 0.7, index * 0.2);
-    temp.updateMatrix();
-    shards.setMatrixAt(index, temp.matrix);
-  });
-  group.add(shards);
-  const worldLights = [new THREE.PointLight("#9d35ff", 45, 24, 2), new THREE.PointLight("#40e6ec", 30, 20, 2), new THREE.PointLight("#f244d2", 28, 18, 2)];
-  worldLights[0].position.set(-7, 5, 1);
-  worldLights[1].position.set(7, 4, -4);
-  worldLights[2].position.set(2, 3, 8);
-  worldLights.forEach((light) => group.add(light));
-  const colliders = [{
-    x: 0,
-    z: 0,
-    r: 1.35
-  }, ...buildings.map(([x, , z, width, , length]) => ({
-    x,
-    z,
-    hx: width / 2 + 0.25,
-    hz: length / 2 + 0.25
-  }))];
-  const baseColliderCount = colliders.length;
+  /* Session 15: the whole district (Lowline / Neon Plaza, radius 57) comes from lowline/region.js.
+     It is built on first enter and kept; its colliders stay at the front of the shared array. */
+  let region = null;
+  const colliders = [];
+  let baseColliderCount = 0;
+  let heightNow = 0;
   const story = createStory({ THREE, group, camera, controls, characterRoot, toonGradient, colliders, ui });
-  let zoneDetails = null;
   let active = false;
   let figure = null;
   let moveX = 0;
@@ -258,7 +81,6 @@ export function createWorld({
   let joystickPointer = null;
   const keys = new Set();
   const playerRadius = 0.42;
-  const bounds = 14.1;
   const joystick = ui.joystick;
   const stick = ui.stick;
   const joystickBase = ui.joystickBase;
@@ -327,6 +149,10 @@ export function createWorld({
     for (const collider of colliders) {
       if (collider.r) {
         if (Math.hypot(x - collider.x, z - collider.z) < collider.r + playerRadius) return true;
+      } else if (collider.c !== undefined) {
+        const dx = x - collider.x, dz = z - collider.z;
+        const lx = dx * collider.c - dz * collider.s, lz = dx * collider.s + dz * collider.c;
+        if (Math.abs(lx) < collider.hx + playerRadius && Math.abs(lz) < collider.hz + playerRadius) return true;
       } else if (Math.abs(x - collider.x) < collider.hx + playerRadius && Math.abs(z - collider.z) < collider.hz + playerRadius) return true;
     }
     return false;
@@ -447,8 +273,13 @@ export function createWorld({
     active = true;
     figure = selectedFigure;
     group.visible = true;
-    zoneDetails = addZoneDetails(group, THREE, { toonGradient });
-    colliders.push(...zoneDetails.colliders);
+    if (!region) {
+      region = buildLowline({ THREE, renderer, toonGradient, quality: ui.quality?.() || "high", npcs: NPC_ANCHORS });
+      group.add(region.root);
+      colliders.unshift(...region.colliders);
+      window.__region = region;
+    }
+    baseColliderCount = region.colliders.length;
     creatorObjects.forEach((object) => {
       object.visible = false;
     });
@@ -472,21 +303,25 @@ export function createWorld({
       gaitPhase = 0;
       runBlend = 0;
     }
-    scene.fog = new THREE.FogExp2("#13091e", 0.013);
-    camera.far = 200;
-    camera.fov = 48;
+    scene.fog = new THREE.FogExp2("#1d0d30", 0.0105);
+    camera.far = 700;
+    camera.fov = 52;
     camera.updateProjectionMatrix();
     for (const [light, intensity] of saved.lights) {
-      light.intensity = intensity * (light.isHemisphereLight ? 0.32 : light.isDirectionalLight ? 0.18 : 0.22);
+      light.intensity = 0; // the district brings its own hemisphere, moon, neon and lantern lights
+      if (light.castShadow) { light.userData.fgShadow = true; light.castShadow = false; }
     }
-    applyNightSky();
-    loadNightAssets();
-    controls.target.set(2.6, 1.5, 3.1);
+    scene.background = new THREE.Color("#0a0616");
+    scene.environment = region.env;
+    scene.environmentIntensity = 1;
+    scene.backgroundIntensity = 1;
+    renderer.toneMappingExposure = 1.05;
+    controls.target.set(2.6, 1.85, 3.1);
     controls.minDistance = 4.3;
     controls.maxDistance = 10;
     controls.minPolarAngle = 0.55;
     controls.maxPolarAngle = Math.PI * 0.48;
-    camera.position.set(2.6, 2.8, 9.5);
+    camera.position.set(2.6, 2.7, 10.2);
     controls.update();
     cameraOffset.copy(camera.position).sub(controls.target);
     story.enter({ characterName });
@@ -497,8 +332,6 @@ export function createWorld({
     active = false;
     story.exit();
     colliders.length = baseColliderCount;
-    zoneDetails?.dispose();
-    zoneDetails = null;
     releaseRig();
     keys.clear();
     moveX = 0;
@@ -531,7 +364,7 @@ export function createWorld({
     camera.far = saved.far;
     camera.fov = saved.fov;
     camera.updateProjectionMatrix();
-    for (const [light, intensity] of saved.lights) light.intensity = intensity;
+    for (const [light, intensity] of saved.lights) { light.intensity = intensity; if (light.userData.fgShadow) light.castShadow = true; }
     camera.position.copy(savedCameraPosition);
     controls.target.copy(saved.target);
     controls.minDistance = saved.minDistance;
@@ -544,14 +377,11 @@ export function createWorld({
 
   function update(delta, time) {
     if (!active) return;
-    zoneDetails?.update(delta, time);
+    region?.update(delta, time, camera);
     const st = story.update(delta, time);
     if (st.cutscene) {
       animateRig(delta, time, false, false);
       figure?.userData.vrmController?.update(delta, 0);
-      pylonRing.rotation.z = time * 0.35;
-      pylonCore.rotation.y = time * 0.5;
-      shards.rotation.y = time * 0.045;
       return;
     }
     const keyX = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
@@ -574,8 +404,9 @@ export function createWorld({
       const dz = (right.z * nx + forward.z * ny) * speed * delta;
       const px = characterRoot.position.x;
       const pz = characterRoot.position.z;
-      const nextX = THREE.MathUtils.clamp(px + dx, -bounds, bounds);
-      const nextZ = THREE.MathUtils.clamp(pz + dz, -bounds, bounds);
+      let nextX = px + dx, nextZ = pz + dz;
+      const rr = Math.hypot(nextX, nextZ);
+      if (rr > RADIUS) { nextX *= RADIUS / rr; nextZ *= RADIUS / rr; }
       if (!collides(nextX, pz)) characterRoot.position.x = nextX;
       if (!collides(characterRoot.position.x, nextZ)) characterRoot.position.z = nextZ;
       const facingX = dx;
@@ -589,19 +420,19 @@ export function createWorld({
     } else {
       walkAmount *= Math.exp(-5 * delta);
     }
-    characterRoot.position.y = 0.2;
+    const hTarget = region ? region.heightAt(characterRoot.position.x, characterRoot.position.z) : 0;
+    heightNow += (hTarget - heightNow) * (1 - Math.exp(-14 * delta));
+    if (Math.abs(hTarget - heightNow) > 1.5) heightNow = hTarget;
+    characterRoot.position.y = 0.2 + heightNow;
+    region?.followShadow(characterRoot.position.x, characterRoot.position.z);
     animateRig(delta, time, moving, run);
     figure?.userData.vrmController?.update(delta, moving ? (run ? 2 : 1) : 0);
-    desiredTarget.set(characterRoot.position.x, 1.48, characterRoot.position.z);
+    desiredTarget.set(characterRoot.position.x, 1.85 + heightNow, characterRoot.position.z);
     controls.target.lerp(desiredTarget, 1 - Math.exp(-5 * delta));
     cameraOffset.copy(camera.position).sub(controls.target);
     if (cameraOffset.length() < 4) cameraOffset.set(0, 1.6, 6);
     desiredCamera.copy(controls.target).add(cameraOffset);
     camera.position.lerp(desiredCamera, 1 - Math.exp(-5 * delta));
-    pylonRing.rotation.z = time * 0.35;
-    pylonCore.rotation.y = time * 0.5;
-    shards.rotation.y = time * 0.045;
-    floorRing.material.opacity = 0.62 + Math.sin(time * 1.7) * 0.16;
   }
   return {
     enter,
@@ -610,6 +441,8 @@ export function createWorld({
     story,
     update,
     collides: (x, z) => collides(x, z),
+    heightAt: (x, z) => region ? region.heightAt(x, z) : 0,
+    get region() { return region; },
     setFacing(a) { yaw = a; characterRoot.rotation.y = a; },
     resize() {}
   };

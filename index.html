@@ -51,6 +51,7 @@
     #back-creator { position:fixed; z-index:5; top:max(16px,env(safe-area-inset-top)); right:max(16px,env(safe-area-inset-right)); }
     .world-hud { position:fixed; z-index:5; top:max(16px,env(safe-area-inset-top)); left:max(16px,env(safe-area-inset-left)); display:none; flex-direction:column; gap:4px; padding:11px 14px; border:1px solid rgba(221,201,255,.22); border-radius:14px; background:rgba(13,8,21,.76); color:#e8d7ff; font-size:12px; letter-spacing:.04em; pointer-events:none; backdrop-filter:blur(10px); }
     .world-hud strong { font-size:13px; font-weight:600; }
+    .gfx-chip { pointer-events:auto; align-self:flex-start; margin-top:3px; padding:2px 8px; border:1px solid rgba(221,201,255,.28); border-radius:999px; background:rgba(40,24,64,.7); color:#e8d7ff; font:inherit; font-size:11px; letter-spacing:.04em; cursor:pointer; }
     .world-hint { opacity:1; transition:opacity 1s ease; }
     .world-hint.fade { opacity:0; }
     .joystick { position:fixed; z-index:6; left:max(18px,env(safe-area-inset-left)); bottom:max(20px,env(safe-area-inset-bottom)); width:124px; height:124px; display:none; align-items:center; justify-content:center; border:1px solid rgba(194,128,255,.42); border-radius:50%; background:rgba(24,14,37,.48); touch-action:none; pointer-events:auto; }
@@ -120,7 +121,7 @@
   </section>
   <button class="world-button" id="back-creator" type="button" hidden>Back to Creator</button>
   <aside class="world-hud" id="world-hud" aria-live="polite" hidden>
-    <strong>Neon Plaza · Fractured Grid</strong><span id="world-character">ECHO-7</span><span class="world-hint" id="world-hint">WASD to move</span>
+    <strong>Neon Plaza · Fractured Grid</strong><span id="world-character">ECHO-7</span><span class="world-hint" id="world-hint">WASD to move</span><button class="gfx-chip" id="gfx-toggle" type="button" aria-label="Toggle graphics quality">Gfx: High</button>
   </aside>
   <div class="joystick" id="joystick" aria-label="Movement joystick" hidden><div class="joystick-base" id="joystick-base"><div class="joystick-stick" id="joystick-stick"></div></div></div>
   <script type="module" src="./src/main.js"></script>

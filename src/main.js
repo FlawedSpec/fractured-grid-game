@@ -5,6 +5,7 @@ import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip } from "@pixiv/three-vrm-animation";
 import { loadEcho7Vrm } from "./echo7vrm.js";
 import { loadKaizenVrm } from "./kaizenvrm.js";
+import { createPostFx } from "./lowline/postfx.js";
 import "./kaizenpower.js";
 import { createEcho7 } from "./echo7.js";
 import {
@@ -347,11 +348,26 @@ async function loadVrmFromQuery() {
   }
 }
 
+const postfx = createPostFx({ THREE, renderer, scene, camera });
 const world = createWorld({
   THREE, scene, camera, controls, renderer, toonGradient, makeMaterial, characterRoot,
   creatorObjects: [platform, floor, grid],
-  ui: { enterButton, backButton, hud: worldHud, hudHint: worldHint, joystick, joystickBase, stick: joystickStick, bottomUI, editor }
+  ui: { enterButton, backButton, hud: worldHud, hudHint: worldHint, joystick, joystickBase, stick: joystickStick, bottomUI, editor, quality: () => postfx.quality }
 });
+/* Graphics chip in the world HUD: High (bloom + wet reflections + shadows) / Low (phones default). */
+const gfxChip = document.querySelector("#gfx-toggle");
+function syncGfx() {
+  if (gfxChip) gfxChip.textContent = postfx.quality === "high" ? "Gfx: High" : "Gfx: Low";
+  const region = world.region;
+  if (region) {
+    region.setReflection(postfx.reflect.target.texture, postfx.reflect.matrix, postfx.reflect.enabled);
+    region.moon.castShadow = postfx.quality === "high";
+    postfx.reflect.hide = region.reflectHide;
+  }
+}
+postfx.onChange = syncGfx;
+gfxChip?.addEventListener("click", () => { postfx.setQuality(postfx.quality === "high" ? "low" : "high"); syncGfx(); });
+window.__postfx = postfx;
 function routeEvent(ev) {
   if (ev.type === "spawnEnemies") {
     pendingSpawn = ev;
@@ -398,7 +414,7 @@ function queueResumeSpawn(def, state) {
 }
 const quests = createQuests({ scene, THREE, ui: { hud: worldHud }, onEvent: routeEvent, talkMode: "external" });
 const combat = createCombat({ scene, THREE, camera, player: characterRoot, canvas, toonGradient,
-  collides: world.collides, setFacing: world.setFacing, ui: { backButton }, onEvent: routeEvent,
+  collides: world.collides, setFacing: world.setFacing, ui: { backButton }, onEvent: routeEvent, bounds: 57,
   animator: () => (selectedCharacter === "kaizen" ? kaizenVrm : echoVrm)?.userData.vrmController });
 onQuestStart(({ title }) => {
   worldHint.textContent = "New quest: " + title;
@@ -452,6 +468,8 @@ loadEcho7Vrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderP
   else group.visible = false;
 }).catch((error) => { console.warn("Skinned ECHO-7 failed to load; keeping the built-in model.", error); echoVrmFailed = true; if (!world.isActive()) setSelectedCharacter(selectedCharacter); });
 window.__world = world;
+window.__cam = camera;
+window.__controls = controls;
 window.__characterRoot = characterRoot;
 window.__quests = quests;
 window.__combat = combat;
@@ -463,6 +481,7 @@ function resize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   world.resize();
+  postfx.resize();
 }
 window.addEventListener("resize", resize, { passive: true });
 resize();
@@ -489,6 +508,10 @@ function animate() {
     ring.material.opacity = 0.72 + Math.sin(time * 2.1) * 0.2;
     controls.update();
   }
-  renderer.render(scene, camera);
+  if (world.isActive()) {
+    if (!syncedRegion && world.region) { syncedRegion = true; syncGfx(); }
+    postfx.render();
+  } else renderer.render(scene, camera);
 }
+let syncedRegion = false;
 animate();
