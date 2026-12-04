@@ -1,4 +1,8 @@
 import { buildFigure as buildToonFigure, questMark } from "./npcs.js";
+import { createNpcVrmSystem } from "./npcvrm.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from "@pixiv/three-vrm-animation";
 /* Fractured Grid · story layer: dialogue box, flags, cutscene player, plaza NPCs.
    Exports: createFlags, storyEvents, onQuestStart, createStory.
    Quest hook: every quest start dispatches `questStart` ({ id, title, summary }) on both `storyEvents`
@@ -122,6 +126,8 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   let playerKey = "echo7"; // echo7 | kaizen | custom (custom reads like the echo7 script)
   let npcs = [];
   let npcGroup = null;
+  const npcVrm = createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderPlugin, createVRMAnimationClip });
+  window.__npcVrm = npcVrm;
   let nearest = null;
   let currentNode = null;
   let currentNpc = null;
@@ -321,11 +327,23 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   function destroyNpcs() {
     for (let i = colliders.length - 1; i >= 0; i--) if (colliders[i].story) colliders.splice(i, 1);
     if (npcGroup) {
-      npcGroup.traverse((o) => { o.geometry?.dispose?.(); if (o.material && o.material !== outlineMat) o.material.dispose?.(); });
+      npcGroup.traverse((o) => {
+        if (o.name && o.name.startsWith("NPC VRM ")) {
+          // VRM clones share geometry and textures with the cached base models: free only per-NPC cloned materials
+          o.traverse((m) => { if (m.isMesh || m.isSkinnedMesh) for (const mat of [].concat(m.material)) if (mat.userData?.npcOwned) mat.dispose(); });
+          o.userData.skipDispose = true;
+          return;
+        }
+        let q = o, shared = false;
+        while (q) { if (q.userData?.skipDispose) { shared = true; break; } q = q.parent; }
+        if (shared) return;
+        o.geometry?.dispose?.(); if (o.material && o.material !== outlineMat) o.material.dispose?.();
+      });
       npcGroup.removeFromParent();
     }
     markLayer.replaceChildren();
     npcGroup = null; npcs = [];
+    npcVrm.releaseAll();
   }
 
   /* ---------- lifecycle ---------- */
@@ -346,6 +364,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
     if (/[?&]story=reset/.test(location.search)) flags.reset();
     flags.set("player_kaizen", playerKey === "kaizen");
     buildNpcs();
+    if (!/[?&]npcvrm=off/.test(location.search)) npcVrm.attachAll(npcs, () => active && npcGroup !== null);
     if (!flags.has("intro_seen") || /[?&]story=intro/.test(location.search)) startCutscene("intro");
   }
   function exit() {
@@ -360,6 +379,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   function ease(x) { return x * x * (3 - 2 * x); }
   function update(delta, time) {
     if (!active || !data) return { frozen: false, cutscene: false };
+    npcVrm.update(Math.min(delta, 0.1));
     if (typing) {
       typedCount = Math.min(full.length, typedCount + Math.max(1, Math.round(delta * 55)));
       el.text.textContent = full.slice(0, typedCount);
