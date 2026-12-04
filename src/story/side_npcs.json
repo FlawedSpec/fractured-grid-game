@@ -1,0 +1,588 @@
+{
+  "npcs": [
+    {
+      "id": "repair_vendor",
+      "speaker": "repair_vendor",
+      "label": "Repair Vendor",
+      "pos": [
+        -25.0,
+        5.0
+      ],
+      "kind": "figure",
+      "tint": "#343044",
+      "accent": "#ffb84d",
+      "look": "Oil-stained apron, amber visor",
+      "lines": [
+        "Three cells short again.",
+        "Nothing gets thrown away here."
+      ],
+      "quest": "spare_light",
+      "entry": [
+        {
+          "node": "repair_vendor_idle"
+        }
+      ]
+    },
+    {
+      "id": "courier",
+      "speaker": "courier",
+      "label": "Courier",
+      "pos": [
+        8.0,
+        17.0
+      ],
+      "kind": "figure",
+      "tint": "#343044",
+      "accent": "#d4f4ff",
+      "look": "Reflective coat, sealed satchel",
+      "lines": [
+        "The north route is blocked.",
+        "Keep the address off the network."
+      ],
+      "quest": "offline_delivery",
+      "entry": [
+        {
+          "node": "courier_idle"
+        }
+      ]
+    },
+    {
+      "id": "wall_keeper",
+      "speaker": "wall_keeper",
+      "label": "Wall Keeper",
+      "pos": [
+        -12.0,
+        -18.0
+      ],
+      "kind": "figure",
+      "tint": "#343044",
+      "accent": "#d8c6b4",
+      "look": "Weathered coat, chalk gloves",
+      "lines": [
+        "They keep painting over the names.",
+        "I remember where each mark was."
+      ],
+      "quest": "names_under_paint",
+      "entry": [
+        {
+          "node": "wall_keeper_idle"
+        }
+      ]
+    },
+    {
+      "id": "roof_runner",
+      "speaker": "roof_runner",
+      "label": "Roof Runner",
+      "pos": [
+        28.0,
+        -12.0
+      ],
+      "kind": "figure",
+      "tint": "#343044",
+      "accent": "#48e8ec",
+      "look": "Cyan scarf, worn boots",
+      "lines": [
+        "Take the stairs, not the jump.",
+        "The roof tells you where to go."
+      ],
+      "quest": "above_the_noise",
+      "entry": [
+        {
+          "node": "roof_runner_idle"
+        }
+      ]
+    },
+    {
+      "id": "watcher",
+      "speaker": "watcher",
+      "label": "Night Watch",
+      "pos": [
+        -32.0,
+        -20.0
+      ],
+      "kind": "figure",
+      "tint": "#343044",
+      "accent": "#e4e9ff",
+      "look": "Padded coat, handheld scanner",
+      "lines": [
+        "White lights mean trouble.",
+        "Keep the market out of this."
+      ],
+      "quest": "white_eye_patrol",
+      "entry": [
+        {
+          "node": "watcher_idle"
+        }
+      ]
+    },
+    {
+      "id": "signal_tinker",
+      "speaker": "signal_tinker",
+      "label": "Signal Tinker",
+      "pos": [
+        22.0,
+        22.0
+      ],
+      "kind": "figure",
+      "tint": "#343044",
+      "accent": "#c98249",
+      "look": "Copper goggles, coil toolkit",
+      "lines": [
+        "Three pulses, then silence.",
+        "Listen before you repair."
+      ],
+      "quest": "missing_beat",
+      "entry": [
+        {
+          "node": "signal_tinker_idle"
+        }
+      ]
+    },
+    {
+      "id": "tea_vendor",
+      "speaker": "tea_vendor",
+      "label": "Tea Vendor",
+      "pos": [
+        -18.0,
+        8.0
+      ],
+      "kind": "figure",
+      "tint": "#343044",
+      "accent": "#a96bdf",
+      "look": "Steam-lit counter, violet apron",
+      "lines": [
+        "Hot tea. No questions.",
+        "The lights flickered again."
+      ],
+      "entry": [
+        {
+          "node": "tea_vendor_idle"
+        }
+      ]
+    },
+    {
+      "id": "porter",
+      "speaker": "porter",
+      "label": "Porter",
+      "pos": [
+        -22.0,
+        12.0
+      ],
+      "kind": "figure",
+      "tint": "#343044",
+      "accent": "#b9d56d",
+      "look": "Utility vest, crate trolley",
+      "lines": [
+        "Leave the lane clear.",
+        "Another delivery, another detour."
+      ],
+      "entry": [
+        {
+          "node": "porter_idle"
+        }
+      ]
+    },
+    {
+      "id": "shelter_keeper",
+      "speaker": "shelter_keeper",
+      "label": "Shelter Keeper",
+      "pos": [
+        12.0,
+        35.0
+      ],
+      "kind": "figure",
+      "tint": "#343044",
+      "accent": "#ffc078",
+      "look": "Layered coat, warm lantern",
+      "lines": [
+        "Room for one more.",
+        "No scanner at this door."
+      ],
+      "entry": [
+        {
+          "node": "shelter_keeper_idle"
+        }
+      ]
+    }
+  ],
+  "speakers": {
+    "repair_vendor": {
+      "name": "Repair Vendor",
+      "color": "#ffb84d"
+    },
+    "courier": {
+      "name": "Courier",
+      "color": "#d4f4ff"
+    },
+    "wall_keeper": {
+      "name": "Wall Keeper",
+      "color": "#d8c6b4"
+    },
+    "roof_runner": {
+      "name": "Roof Runner",
+      "color": "#48e8ec"
+    },
+    "watcher": {
+      "name": "Night Watch",
+      "color": "#e4e9ff"
+    },
+    "signal_tinker": {
+      "name": "Signal Tinker",
+      "color": "#c98249"
+    },
+    "tea_vendor": {
+      "name": "Tea Vendor",
+      "color": "#a96bdf"
+    },
+    "porter": {
+      "name": "Porter",
+      "color": "#b9d56d"
+    },
+    "shelter_keeper": {
+      "name": "Shelter Keeper",
+      "color": "#ffc078"
+    }
+  },
+  "nodes": {
+    "spare_light_offer": {
+      "speaker": "repair_vendor",
+      "text": "Three lamps died. Three cells might bring them back.",
+      "next": "spare_light_choice"
+    },
+    "spare_light_choice": {
+      "speaker": "player",
+      "text": "Where should I look?",
+      "choices": [
+        {
+          "text": "I will bring the cells.",
+          "next": "spare_light_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "spare_light_decline"
+        }
+      ]
+    },
+    "spare_light_accept": {
+      "speaker": "player",
+      "text": "I will bring the cells.",
+      "end": true,
+      "set": {
+        "quest_spare_light_started": true
+      },
+      "event": {
+        "questStart": "spare_light"
+      }
+    },
+    "spare_light_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "spare_light_complete": {
+      "speaker": "repair_vendor",
+      "text": "There. Light without their permission.",
+      "next": "spare_light_complete2"
+    },
+    "spare_light_complete2": {
+      "speaker": "player",
+      "text": "Keep it burning.",
+      "end": true
+    },
+    "offline_delivery_offer": {
+      "speaker": "courier",
+      "text": "No network. No tracking. Just a sealed message.",
+      "next": "offline_delivery_choice"
+    },
+    "offline_delivery_choice": {
+      "speaker": "player",
+      "text": "Who needs it?",
+      "choices": [
+        {
+          "text": "I will deliver it.",
+          "next": "offline_delivery_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "offline_delivery_decline"
+        }
+      ]
+    },
+    "offline_delivery_accept": {
+      "speaker": "player",
+      "text": "I will deliver it.",
+      "end": true,
+      "set": {
+        "quest_offline_delivery_started": true
+      },
+      "event": {
+        "questStart": "offline_delivery"
+      }
+    },
+    "offline_delivery_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "offline_delivery_complete": {
+      "speaker": "courier",
+      "text": "Good. Some words deserve privacy.",
+      "next": "offline_delivery_complete2"
+    },
+    "offline_delivery_complete2": {
+      "speaker": "player",
+      "text": "The message stayed sealed.",
+      "end": true
+    },
+    "names_under_paint_offer": {
+      "speaker": "wall_keeper",
+      "text": "They paint over names. I write them back.",
+      "next": "names_under_paint_choice"
+    },
+    "names_under_paint_choice": {
+      "speaker": "player",
+      "text": "I can recover the marks.",
+      "choices": [
+        {
+          "text": "Let me help.",
+          "next": "names_under_paint_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "names_under_paint_decline"
+        }
+      ]
+    },
+    "names_under_paint_accept": {
+      "speaker": "player",
+      "text": "Let me help.",
+      "end": true,
+      "set": {
+        "quest_names_under_paint_started": true
+      },
+      "event": {
+        "questStart": "names_under_paint"
+      }
+    },
+    "names_under_paint_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "names_under_paint_complete": {
+      "speaker": "wall_keeper",
+      "text": "Now someone else remembers.",
+      "next": "names_under_paint_complete2"
+    },
+    "names_under_paint_complete2": {
+      "speaker": "player",
+      "text": "They cannot erase that.",
+      "end": true
+    },
+    "above_the_noise_offer": {
+      "speaker": "roof_runner",
+      "text": "Three markers. Stairs all the way. No hero jumps.",
+      "next": "above_the_noise_choice"
+    },
+    "above_the_noise_choice": {
+      "speaker": "player",
+      "text": "A route above the scanners?",
+      "choices": [
+        {
+          "text": "Show me the route.",
+          "next": "above_the_noise_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "above_the_noise_decline"
+        }
+      ]
+    },
+    "above_the_noise_accept": {
+      "speaker": "player",
+      "text": "Show me the route.",
+      "end": true,
+      "set": {
+        "quest_above_the_noise_started": true
+      },
+      "event": {
+        "questStart": "above_the_noise"
+      }
+    },
+    "above_the_noise_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "above_the_noise_complete": {
+      "speaker": "roof_runner",
+      "text": "Clean run. Knowing the way beats showing off.",
+      "next": "above_the_noise_complete2"
+    },
+    "above_the_noise_complete2": {
+      "speaker": "player",
+      "text": "I will remember it.",
+      "end": true
+    },
+    "white_eye_patrol_offer": {
+      "speaker": "watcher",
+      "text": "Two drones are watching the market lane.",
+      "next": "white_eye_patrol_choice"
+    },
+    "white_eye_patrol_choice": {
+      "speaker": "player",
+      "text": "I can draw them away from the stalls.",
+      "choices": [
+        {
+          "text": "I will clear the lane.",
+          "next": "white_eye_patrol_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "white_eye_patrol_decline"
+        }
+      ]
+    },
+    "white_eye_patrol_accept": {
+      "speaker": "player",
+      "text": "I will clear the lane.",
+      "end": true,
+      "set": {
+        "quest_white_eye_patrol_started": true
+      },
+      "event": {
+        "questStart": "white_eye_patrol"
+      }
+    },
+    "white_eye_patrol_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "white_eye_patrol_complete": {
+      "speaker": "watcher",
+      "text": "Quiet again. For now.",
+      "next": "white_eye_patrol_complete2"
+    },
+    "white_eye_patrol_complete2": {
+      "speaker": "player",
+      "text": "Keep everyone inside the lights.",
+      "end": true
+    },
+    "missing_beat_offer": {
+      "speaker": "signal_tinker",
+      "text": "Three pulses. My tags fell out of the test rig.",
+      "next": "missing_beat_choice"
+    },
+    "missing_beat_choice": {
+      "speaker": "player",
+      "text": "Which comes first?",
+      "choices": [
+        {
+          "text": "I will follow the pulses.",
+          "next": "missing_beat_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "missing_beat_decline"
+        }
+      ]
+    },
+    "missing_beat_accept": {
+      "speaker": "player",
+      "text": "I will follow the pulses.",
+      "end": true,
+      "set": {
+        "quest_missing_beat_started": true
+      },
+      "event": {
+        "questStart": "missing_beat"
+      }
+    },
+    "missing_beat_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "missing_beat_complete": {
+      "speaker": "signal_tinker",
+      "text": "There. A missing beat can change everything.",
+      "next": "missing_beat_complete2"
+    },
+    "missing_beat_complete2": {
+      "speaker": "player",
+      "text": "But it does not explain the Fracture.",
+      "end": true
+    },
+    "repair_vendor_idle": {
+      "speaker": "repair_vendor",
+      "text": "Three cells short again.",
+      "end": true
+    },
+    "courier_idle": {
+      "speaker": "courier",
+      "text": "The north route is blocked.",
+      "end": true
+    },
+    "wall_keeper_idle": {
+      "speaker": "wall_keeper",
+      "text": "They keep painting over the names.",
+      "end": true
+    },
+    "roof_runner_idle": {
+      "speaker": "roof_runner",
+      "text": "Take the stairs, not the jump.",
+      "end": true
+    },
+    "watcher_idle": {
+      "speaker": "watcher",
+      "text": "White lights mean trouble.",
+      "end": true
+    },
+    "signal_tinker_idle": {
+      "speaker": "signal_tinker",
+      "text": "Three pulses, then silence.",
+      "end": true
+    },
+    "tea_vendor_idle": {
+      "speaker": "tea_vendor",
+      "text": "Hot tea. No questions.",
+      "end": true
+    },
+    "porter_idle": {
+      "speaker": "porter",
+      "text": "Leave the lane clear.",
+      "end": true
+    },
+    "shelter_keeper_idle": {
+      "speaker": "shelter_keeper",
+      "text": "Room for one more.",
+      "end": true
+    },
+    "shelter_delivery": {
+      "speaker": "shelter_keeper",
+      "text": "Received. Still sealed.",
+      "end": true
+    }
+  },
+  "flags": {
+    "quest_spare_light_started": false,
+    "spare_light_complete": false,
+    "spare_light_exchange": false,
+    "quest_offline_delivery_started": false,
+    "offline_delivery_complete": false,
+    "offline_delivery_exchange": false,
+    "quest_names_under_paint_started": false,
+    "names_under_paint_complete": false,
+    "names_under_paint_exchange": false,
+    "quest_above_the_noise_started": false,
+    "above_the_noise_complete": false,
+    "above_the_noise_exchange": false,
+    "quest_white_eye_patrol_started": false,
+    "white_eye_patrol_complete": false,
+    "white_eye_patrol_exchange": false,
+    "quest_missing_beat_started": false,
+    "missing_beat_complete": false,
+    "missing_beat_exchange": false
+  }
+}

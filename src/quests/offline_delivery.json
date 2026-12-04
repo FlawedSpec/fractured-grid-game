@@ -1,0 +1,44 @@
+{
+  "id": "offline_delivery",
+  "title": "Offline Delivery",
+  "zone": "Neon Plaza",
+  "summary": "Carry an offline message to the shelter.",
+  "giver": "courier",
+  "npcs": {
+    "courier": {
+      "name": "Courier",
+      "x": 8.0,
+      "z": 17.0,
+      "color": "#d4f4ff"
+    },
+    "shelter_keeper": {
+      "name": "Shelter Keeper",
+      "x": 12.0,
+      "z": 35.0,
+      "color": "#ffc078"
+    }
+  },
+  "objectives": [
+    {
+      "type": "goto",
+      "x": 12,
+      "z": 35,
+      "r": 3,
+      "text": "Reach the marked location"
+    },
+    {
+      "type": "talk",
+      "npc": "shelter_keeper",
+      "text": "Deliver the sealed message"
+    },
+    {
+      "type": "talk",
+      "npc": "courier",
+      "text": "Confirm delivery"
+    }
+  ],
+  "reward": {
+    "text": "Archive entry: Offline Routes"
+  },
+  "complete": "Archive entry: Offline Routes"
+}

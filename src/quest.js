@@ -9,18 +9,20 @@
                          {type:'questStart',id}  (also: window CustomEvent 'questStart', detail = id or {id}) */
 import { injectStyles, el, isTouchDevice, getActionCluster, makeButton } from "./hudkit.js";
 
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;
 
 export function createQuests({
-  scene, THREE, ui = {}, onEvent = () => {}, quests = {}, storageKey = "fractured-grid-quests-v1",
-  talkMode = "direct", talkRange = 2.6, now = () => performance.now()
+  scene, THREE, ui = {}, onEvent = () => {}, quests = {}, storageKey = "fractured-grid-quests-v2",
+  talkMode = "direct", talkRange = 2.6, now = () => performance.now(), heightAt = () => 0
 }) {
   injectStyles();
   const defs = new Map(Object.entries(quests));
   const touch = isTouchDevice();
   let active = false;
   let save = readSave();
-  let current = null; // { def, step, progress, markers[] }
+  let current = null;
+  const accepted = new Map();
+  let enemyOwner = null; // { def, step, progress, markers[] }
   let hudTimer = 0;
   let nearNpc = null;
   let disposed = false;
@@ -38,6 +40,14 @@ export function createQuests({
   const cluster = getActionCluster();
   const talkButton = makeButton(cluster, { cls: "talk", label: "Talk", icon: "talk", onPress: () => interact() });
   talkButton.hidden = true;
+  const journal = el("div", "fg-hud fg-journal"); journal.hidden = true;
+  const panel = el("section", "fg-panel fg-journal-panel"); journal.append(panel); document.body.append(journal);
+  const log = el("button", "fg-log", "Log"); log.type = "button"; log.hidden = true; tracker.append(log);
+  log.onclick = () => openJournal(); journal.onclick = e => { if(e.target === journal) closeJournal(); };
+  function closeJournal(){ journal.hidden = true; }
+  function openJournal(){ if(!active || document.body.classList.contains("story-busy")) return; renderJournal(); journal.hidden = false; }
+  function available(){ return [...defs.values()].filter(d => !accepted.has(d.id) && !save.done.includes(d.id) && (d.requires || []).every(id => save.done.includes(id))).map(d=>d.id); }
+  function renderJournal(){ panel.replaceChildren(); const close = el("button", "", "Close"); close.onclick=closeJournal; panel.append(close); for(const section of ["Main","Side","Complete"]){ panel.append(el("h2","",section)); for(const d of defs.values()){ const q=accepted.get(d.id), done=save.done.includes(d.id); if(!done && !q && !available().includes(d.id)) continue; if(section !== (done ? "Complete" : ["cracked_signal","missing_glyph"].includes(d.id)?"Main":"Side")) continue; const row=el("button","fg-journal-row"); row.textContent=d.title+" — "+d.summary+" · "+(done?"Completed · "+(d.reward?.text||""):q?d.objectives[q.step].text:"Available"); row.disabled=!q; row.onclick=()=>{trackQuest(d.id);closeJournal();}; panel.append(row); } } }
 
   /* ---------- 3D markers ---------- */
   const markerGroup = new THREE.Group();
@@ -73,7 +83,7 @@ export function createQuests({
     if (!obj) return;
     if (obj.type === "goto") {
       const g = new THREE.Group();
-      g.position.set(obj.x, 0, obj.z);
+      g.position.set(obj.x, heightAt(obj.x,obj.z), obj.z);
       const beam = new THREE.Mesh(beamGeo, glowMat("#b84cff", 0.28));
       beam.position.y = 3.5;
       const ring = new THREE.Mesh(ringGeo, glowMat("#48e8ec", 0.85));
@@ -85,9 +95,9 @@ export function createQuests({
       markerGroup.add(g);
       current.markers.push(g);
     } else if (obj.type === "collect") {
-      for (const p of current.collectLeft) {
+      for (const p of (obj.ordered?current.collectLeft.slice(0,1):current.collectLeft)) {
         const g = new THREE.Group();
-        g.position.set(p.x, 0.9, p.z);
+        g.position.set(p.x, heightAt(p.x,p.z)+0.9, p.z);
         const col = obj.color || "#48e8ec", em = obj.accent || col;
         const core = new THREE.Mesh(shardGeo, toonMat(col, em, 1.6));
         const hull = new THREE.Mesh(shardHull, hullMat);
@@ -101,11 +111,11 @@ export function createQuests({
         markerGroup.add(g);
         current.markers.push(g);
       }
-    } else if (obj.type === "talk") {
+    } else if (obj.type === "talk" && talkMode !== "external") {
       const npc = resolveNpc(obj.npc);
       if (npc) {
         const g = new THREE.Group();
-        g.position.set(npc.x, 1.15, npc.z);
+        g.position.set(npc.x, heightAt(npc.x,npc.z)+1.15, npc.z);
         const core = new THREE.Mesh(orbGeo, toonMat(npc.color || "#48e8ec", npc.color || "#48e8ec", 1.2));
         const hull = new THREE.Mesh(orbGeo, hullMat);
         hull.scale.setScalar(1.12);
@@ -142,18 +152,17 @@ export function createQuests({
   /* ---------- persistence ---------- */
   function readSave() {
     try {
-      const raw = JSON.parse(localStorage.getItem(storageKey) || "null");
-      if (raw && raw.v === SAVE_VERSION) return raw;
-    } catch { /* storage unavailable or corrupt */ }
-    return { v: SAVE_VERSION, active: null, done: [] };
+      if(new URLSearchParams(location.search).get("story")==="reset"){localStorage.removeItem(storageKey);localStorage.removeItem("fractured-grid-quests-v1");}
+      const raw=JSON.parse(localStorage.getItem(storageKey)||localStorage.getItem("fractured-grid-quests-v1")||"null");
+      if(raw?.v===2)return raw;
+      if(raw?.v===1)return {v:2,tracked:raw.active?.id||null,accepted:raw.active?{[raw.active.id]:raw.active}:{},done:raw.done||[]};
+    }catch{}
+    return {v:2,tracked:null,accepted:{},done:[]};
   }
-  function writeSave() {
-    try {
-      save.active = current ? { id: current.def.id, step: current.step, progress: current.progress, collected: current.collected } : null;
-      localStorage.setItem(storageKey, JSON.stringify(save));
-    } catch { /* ignore */ }
+  function writeSave(){
+    for(const [id,q] of accepted) save.accepted[id]={step:q.step,progress:q.progress,collected:q.collected};
+    try{localStorage.setItem(storageKey,JSON.stringify(save));}catch{}
   }
-
   /* ---------- toasts / tracker ---------- */
   function toast(kicker, message, big = false, ms = 3200) {
     const t = el("div", "fg-panel fg-toast" + (big ? " big" : ""), `<span class="k"></span><span class="m"></span>`);
@@ -172,7 +181,8 @@ export function createQuests({
     }
   }
   function renderTracker() {
-    if (!current || !active) { tracker.hidden = true; return; }
+    if (!active) { tracker.hidden = true; return; }
+    if (!current) { tracker.hidden=false; tracker.textContent="J / Log — quests available"; tracker.append(log); placeTracker(); return; }
     tracker.hidden = false;
     const { def } = current;
     tracker.innerHTML = "";
@@ -185,38 +195,36 @@ export function createQuests({
       row.children[1].textContent = describe(obj, i) + (i === current.step && current.distance != null ? ` · ${current.distance} m` : "");
       if (i <= current.step) tracker.appendChild(row);
     });
-    placeTracker();
+    tracker.append(log); placeTracker();
   }
 
   /* ---------- flow ---------- */
   function register(def) {
     if (!def?.id || !Array.isArray(def.objectives)) throw new Error("quest needs id + objectives");
     defs.set(def.id, def);
-    if (save.active?.id === def.id && !current) resume();
+    const saved=save.accepted[def.id];
+    if(saved && !accepted.has(def.id) && !save.done.includes(def.id)){
+      const q={def,step:Math.min(saved.step,def.objectives.length-1),progress:saved.progress||0,collected:saved.collected||[],markers:[],collectLeft:[]}; accepted.set(def.id,q);
+      if(save.tracked===def.id){current=q;beginStep(true);}
+    }
     return def;
   }
-  async function load(url) {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error("quest load failed: " + url);
-    return register(await res.json());
+  async function load(url){const res=await fetch(url);if(!res.ok)throw Error("quest load failed: "+url);return register(await res.json());}
+  function accept(id){
+    if(!available().includes(id))return false;
+    const def=defs.get(id); accepted.set(id,{def,step:0,progress:0,collected:[],markers:[],collectLeft:[]});
+    onEvent({type:"questStarted",id,title:def.title});toast("New quest",def.title,true);
+    if(!current)trackQuest(id);writeSave();return true;
   }
-  function resume() {
-    const def = defs.get(save.active.id);
-    if (!def) return;
-    current = { def, step: Math.min(save.active.step, def.objectives.length - 1), progress: save.active.progress || 0, collected: save.active.collected || [], markers: [], collectLeft: [] };
-    beginStep(true);
-  }
-  function start(id) {
-    const def = defs.get(id);
-    if (!def) { console.warn("[quest] unknown quest", id); return false; }
-    if (current?.def.id === id) return false;
-    if (save.done.includes(id)) return false;
-    current = { def, step: 0, progress: 0, collected: [], markers: [], collectLeft: [] };
-    writeSave();
-    onEvent({ type: "questStarted", id, title: def.title });
-    toast("New quest", def.title, true);
-    beginStep(false);
-    return true;
+  function trackQuest(id){if(!accepted.has(id))return false;if(current?.def.id===id)return true;clearMarkers();current=accepted.get(id);save.tracked=id;beginStep(true);return true;}
+  function start(id){if(!accepted.has(id)&&!accept(id))return false;return trackQuest(id);}
+  function reconcileEnemies(){
+    if(!active)return;
+    const main=accepted.get("cracked_signal");
+    const desired=main?.def.objectives[main.step]?.type==="defeat"?(current===main?main:null):current?.def.objectives[current.step]?.type==="defeat"?current:null;
+    if(enemyOwner===desired)return;
+    if(enemyOwner)onEvent({type:"clearQuestEnemies"});enemyOwner=desired;
+    if(desired){const o=desired.def.objectives[desired.step], sp=o.spawn;if(sp)onEvent({type:"spawnEnemies",quest:desired.def.id,enemy:o.enemy,count:Math.max(0,o.count-desired.progress),points:sp.points,at:{x:sp.x,z:sp.z,radius:sp.radius??3}});}
   }
   function beginStep(silent) {
     const obj = objective();
@@ -224,11 +232,7 @@ export function createQuests({
     current.distance = null;
     if (obj.type === "collect") {
       current.collectLeft = obj.spawn.map((p, i) => ({ ...p, i })).filter((p) => !current.collected.includes(p.i));
-    } else current.collected = [];
-    if (obj.type === "defeat" && obj.spawn && !silent) {
-      const remaining = Math.max(0, obj.count - current.progress);
-      onEvent({ type: "spawnEnemies", enemy: obj.enemy, count: obj.spawn.count ?? remaining, at: { x: obj.spawn.x, z: obj.spawn.z, radius: obj.spawn.radius ?? 3 } });
-    }
+    } else if(obj.type!=="defeat") current.collected = [];
     if (!silent) {
       onEvent({ type: "objectiveChanged", id: current.def.id, step: current.step, objective: obj });
       if (current.step > 0) toast("Objective", obj.text || obj.type);
@@ -236,6 +240,7 @@ export function createQuests({
     buildMarkers();
     renderTracker();
     writeSave();
+    reconcileEnemies();
   }
   function advance() {
     const q = current;
@@ -248,7 +253,8 @@ export function createQuests({
   function finish() {
     const q = current;
     clearMarkers();
-    current = null;
+    accepted.delete(q.def.id); delete save.accepted[q.def.id];
+    current = null; save.tracked=null;
     if (!save.done.includes(q.def.id)) save.done.push(q.def.id);
     writeSave();
     onEvent({ type: "questComplete", id: q.def.id, title: q.def.title, reward: q.def.reward || null });
@@ -256,6 +262,7 @@ export function createQuests({
     if (q.def.complete) setTimeout(() => !disposed && toast(q.def.zone || "Neon Plaza", q.def.complete, false, 5200), 900);
     renderTracker();
     updatePrompt(null);
+    reconcileEnemies();
   }
   function progressBy(n = 1) {
     const obj = objective();
@@ -267,19 +274,25 @@ export function createQuests({
   function notify(event) {
     if (!event || disposed) return;
     if (event.type === "questStart") { start(event.id ?? event.quest); return; }
-    if (!current) return;
-    const obj = objective();
-    if (!obj || event.type !== obj.type) return;
-    if (obj.type === "defeat" && (!obj.enemy || obj.enemy === event.enemy)) progressBy(1);
-    else if (obj.type === "talk" && obj.npc === event.npc) { toast("Objective complete", obj.text || "Talked"); advance(); }
-    else if (obj.type === "collect" && obj.item === event.item) progressBy(1);
-    else if (obj.type === "goto") { toast("Objective complete", obj.text || "Arrived"); advance(); }
+    if(event.type==="talk"){
+      for(const q of [...accepted.values()]){
+        const o=q.def.objectives[q.step];if(o?.type!=="talk"||o.npc!==event.npc)continue;
+        if(q===current){advance();continue;}
+        q.step++;q.progress=0;q.collected=[];
+        if(q.step>=q.def.objectives.length){accepted.delete(q.def.id);delete save.accepted[q.def.id];save.done.push(q.def.id);onEvent({type:"questComplete",id:q.def.id,title:q.def.title,reward:q.def.reward});toast("Quest complete",q.def.title,true);}
+        else onEvent({type:"objectiveChanged",id:q.def.id,step:q.step,objective:q.def.objectives[q.step]});
+      }writeSave();renderTracker();return;
+    }
+    if(!current)return;const obj=objective();if(!obj||event.type!==obj.type)return;
+    if(obj.type==="defeat" && enemyOwner===current && event.quest===current.def.id && obj.enemy===event.enemy && event.id!=null && !current.collected.includes(event.id)){current.collected.push(event.id);progressBy();}
+    else if(obj.type==="collect" && obj.item===event.item && event.quest===current.def.id && event.id!=null && !current.collected.includes(event.id)){current.collected.push(event.id);progressBy();}
+    else if(obj.type==="goto"||obj.type==="interact")advance();
   }
 
   /* ---------- interaction (talk) ---------- */
   function updatePrompt(npc) {
     nearNpc = npc;
-    const show = !!npc && active;
+    const show = !!npc && active && talkMode !== "external";
     talkButton.hidden = !(show && touch);
     prompt.hidden = !(show && !touch);
     if (show) prompt.lastElementChild.textContent = "Talk to " + npc.name;
@@ -297,11 +310,13 @@ export function createQuests({
   const onKey = (event) => {
     if (!active) return;
     if (event.target?.matches?.("input, textarea, select, [contenteditable='true']")) return;
-    if (event.key.toLowerCase() === "f" && !event.repeat) interact();
+    if(event.key.toLowerCase()==="j"&&!event.repeat){journal.hidden?openJournal():closeJournal();}
+    if(event.key==="Escape")closeJournal();
+    if (talkMode!=="external" && event.key.toLowerCase() === "f" && !event.repeat) interact();
   };
   const onQuestStartEvent = (event) => {
     const d = event.detail;
-    start(typeof d === "string" ? d : d?.id ?? d?.quest);
+    accept(typeof d === "string" ? d : d?.id ?? d?.quest);
   };
   window.addEventListener("keydown", onKey);
   window.addEventListener("questStart", onQuestStartEvent);
@@ -310,28 +325,31 @@ export function createQuests({
   /* ---------- per-frame ---------- */
   function update(dt, playerPos) {
     if (!active || disposed) return;
+    reconcileEnemies();
+    if(!journal.hidden || document.body.classList.contains("story-busy"))return;
     const t = now() / 1000;
     for (const m of markerGroup.children) {
       const u = m.userData;
-      if (u.kind === "shard") { u.core.rotation.y += dt * 2; u.hull.rotation.y = u.core.rotation.y; m.position.y = 0.95 + Math.sin(t * 2 + u.p.x) * 0.12; }
+      if (u.kind === "shard") { u.core.rotation.y += dt * 2; u.hull.rotation.y = u.core.rotation.y; m.position.y = heightAt(u.p.x,u.p.z)+0.95 + Math.sin(t * 2 + u.p.x) * 0.12; }
       else if (u.kind === "goto") { u.ring.scale.setScalar((objective()?.r ?? 1.6) * (1 + Math.sin(t * 3) * 0.04)); u.beam.rotation.y += dt; }
-      else if (u.kind === "npc") { m.position.y = 1.15 + Math.sin(t * 2.2) * 0.1; u.ring.rotation.x += dt * 1.4; u.ring.rotation.z += dt; }
+      else if (u.kind === "npc") { m.position.y = heightAt(u.npc.x,u.npc.z)+1.15 + Math.sin(t * 2.2) * 0.1; u.ring.rotation.x += dt * 1.4; u.ring.rotation.z += dt; }
     }
     if (!current || !playerPos) { if (nearNpc) updatePrompt(null); return; }
     const obj = objective();
     let target = null;
     if (obj.type === "goto") {
       target = obj;
-      if (Math.hypot(playerPos.x - obj.x, playerPos.z - obj.z) < (obj.r ?? 1.6)) { notify({ type: "goto" }); return; }
+      if (Math.hypot(playerPos.x - obj.x, playerPos.z - obj.z) < (obj.r ?? 1.6) && Math.abs(playerPos.y-heightAt(obj.x,obj.z))<1.5) { notify({ type: "goto" }); return; }
     } else if (obj.type === "collect") {
-      for (const p of [...current.collectLeft]) {
+      for (const p of (obj.ordered ? current.collectLeft.slice(0,1) : [...current.collectLeft])) {
         const d = Math.hypot(playerPos.x - p.x, playerPos.z - p.z);
-        if (d < 1.2) {
+        if (d < 1.2 && Math.abs(playerPos.y-heightAt(p.x,p.z))<1.5) {
           current.collectLeft = current.collectLeft.filter((q) => q !== p);
-          current.collected.push(p.i);
+
           const marker = current.markers.find((m) => m.userData.p === p);
           if (marker) markerGroup.remove(marker);
-          notify({ type: "collect", item: obj.item });
+          notify({ type: "collect", item: obj.item, quest:current.def.id,id:p.i });
+          if(current && objective()===obj && obj.ordered)buildMarkers();
           if (!current || objective() !== obj) return;
         } else if (!target || d < Math.hypot(playerPos.x - target.x, playerPos.z - target.z)) target = p;
       }
@@ -350,14 +368,14 @@ export function createQuests({
   }
 
   function setActive(on) {
-    active = !!on;
+    active = !!on; log.hidden=!active; if(!active){closeJournal();enemyOwner=null;}
     markerGroup.visible = active;
     if (!active) { tracker.hidden = true; updatePrompt(null); } else { renderTracker(); }
     document.getElementById("fg-actions")?.classList.toggle("on", touch && active);
   }
   function reset() {
     current = null;
-    save = { v: SAVE_VERSION, active: null, done: [] };
+    if(enemyOwner)onEvent({type:"clearQuestEnemies"}); accepted.clear(); enemyOwner=null; save = { v: SAVE_VERSION, tracked:null, accepted:{}, done: [] };
     writeSave();
     clearMarkers();
     renderTracker();
@@ -367,14 +385,12 @@ export function createQuests({
     window.removeEventListener("keydown", onKey);
     window.removeEventListener("questStart", onQuestStartEvent);
     window.removeEventListener("resize", placeTracker);
-    tracker.remove(); toastWrap.remove(); prompt.remove(); talkButton.remove();
+    journal.remove(); tracker.remove(); toastWrap.remove(); prompt.remove(); talkButton.remove();
     scene.remove(markerGroup);
     for (const d of disposables) d.dispose?.();
   }
 
-  if (save.active) { const d = defs.get(save.active.id); if (d) resume(); }
-  return {
-    register, load, start, update, notify, setActive, reset, dispose,
-    getState: () => ({ active: current ? { id: current.def.id, step: current.step, progress: current.progress } : null, done: [...save.done] })
-  };
+  for(const d of [...defs.values()])register(d);
+  return {register,load,start,accept,track:trackQuest,update,notify,setActive,reset,dispose,openJournal,closeJournal,
+    getState:()=>({active:current?{id:current.def.id,step:current.step,progress:current.progress}:null,done:[...save.done],accepted:Object.fromEntries([...accepted].map(([id,q])=>[id,{step:q.step,progress:q.progress,collected:[...q.collected],objective:q.def.objectives[q.step]}])),available:available()})};
 }

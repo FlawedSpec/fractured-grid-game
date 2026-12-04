@@ -1,0 +1,54 @@
+{
+  "id": "white_eye_patrol",
+  "title": "White Eye Patrol",
+  "zone": "Neon Plaza",
+  "summary": "Clear two hostile survey drones from the service lane.",
+  "giver": "watcher",
+  "npcs": {
+    "watcher": {
+      "name": "Night Watch",
+      "x": -32.0,
+      "z": -20.0,
+      "color": "#e4e9ff"
+    }
+  },
+  "objectives": [
+    {
+      "type": "goto",
+      "x": -39,
+      "z": -27,
+      "r": 3,
+      "text": "Reach the marked location"
+    },
+    {
+      "type": "defeat",
+      "enemy": "glitch_drone",
+      "count": 2,
+      "text": "Disable two patrol drones",
+      "spawn": {
+        "x": -41,
+        "z": -28,
+        "radius": 2.2,
+        "points": [
+          {
+            "x": -40,
+            "z": -26
+          },
+          {
+            "x": -42,
+            "z": -30
+          }
+        ]
+      }
+    },
+    {
+      "type": "talk",
+      "npc": "watcher",
+      "text": "Report the clear lane"
+    }
+  ],
+  "reward": {
+    "text": "Archive entry: Survey Patrol; lane quiet"
+  },
+  "complete": "Archive entry: Survey Patrol; lane quiet"
+}

@@ -115,3 +115,8 @@ export function makeButton(parent, { cls, label, icon, onPress, ariaLabel }) {
   parent.appendChild(btn);
   return btn;
 }
+
+/* Quest journal: injected without modifying the document shell. */
+const journalStyle=document.createElement('style');
+journalStyle.textContent=`.fg-journal{position:fixed;inset:0;z-index:30;background:#10091cbb;display:grid;place-items:center;pointer-events:auto;padding:16px;box-sizing:border-box}.fg-journal[hidden]{display:none!important}.fg-journal-panel{position:relative;width:min(620px,100%);max-height:85dvh;overflow:auto;padding:16px;box-sizing:border-box}.fg-journal-panel h2{font-size:16px;color:#48e8ec}.fg-journal-panel button,.fg-log{min-height:44px;color:#fff;background:#35234d;border:1px solid #9470c0;border-radius:8px;padding:8px;cursor:pointer;pointer-events:auto}.fg-journal-row{display:block;width:100%;text-align:left;margin:6px 0}.fg-journal-row:disabled{opacity:.8;cursor:default}.fg-log{align-self:flex-start;min-width:44px;position:relative;z-index:8;pointer-events:auto}.fg-tracker{pointer-events:auto}.story-busy .fg-log{visibility:hidden}`;
+document.head.append(journalStyle);

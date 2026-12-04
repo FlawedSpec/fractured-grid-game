@@ -1,0 +1,54 @@
+{
+  "id": "missing_beat",
+  "title": "Missing Beat",
+  "zone": "Neon Plaza",
+  "summary": "Recover three calibration tags in pulse order.",
+  "giver": "signal_tinker",
+  "npcs": {
+    "signal_tinker": {
+      "name": "Signal Tinker",
+      "x": 22.0,
+      "z": 22.0,
+      "color": "#c98249"
+    }
+  },
+  "objectives": [
+    {
+      "type": "goto",
+      "x": 27,
+      "z": 27,
+      "r": 3,
+      "text": "Reach the marked location"
+    },
+    {
+      "type": "collect",
+      "item": "calibration_tag",
+      "count": 3,
+      "text": "Collect three calibration tags in order",
+      "spawn": [
+        {
+          "x": 26,
+          "z": 27
+        },
+        {
+          "x": 29,
+          "z": 29
+        },
+        {
+          "x": 32,
+          "z": 27
+        }
+      ],
+      "ordered": true
+    },
+    {
+      "type": "talk",
+      "npc": "signal_tinker",
+      "text": "Return the tags"
+    }
+  ],
+  "reward": {
+    "text": "Archive entry: Local Signal Pattern"
+  },
+  "complete": "Archive entry: Local Signal Pattern"
+}

@@ -368,19 +368,22 @@ function syncGfx() {
 postfx.onChange = syncGfx;
 gfxChip?.addEventListener("click", () => { postfx.setQuality(postfx.quality === "high" ? "low" : "high"); syncGfx(); });
 window.__postfx = postfx;
+let spawnOwner=null; const questEnemyIds=new Set();
 function routeEvent(ev) {
+  if(ev.type==="clearQuestEnemies"){pendingSpawn=null;combat.clearEnemies();questEnemyIds.clear();spawnOwner=null;return;}
   if (ev.type === "spawnEnemies") {
     pendingSpawn = ev;
     flushSpawn();
     return;
   }
   combat.onQuestEvent(ev);
-  if (ev.type === "defeat") quests.notify(ev);
+  if (ev.type === "defeat") quests.notify({...ev,quest:questEnemyIds.has(ev.id)?spawnOwner:null});
   if (ev.type === "interact") world.story.talkTo(ev.npc);
   const flags = world.story.flags();
-  if (flags && ev.type === "objectiveChanged") {
+  if (flags && ev.type === "objectiveChanged" && ev.id === "cracked_signal") {
     if (ev.step >= 3) flags.set("drones_cleared", true);
   }
+  if(flags && ev.type==="questComplete")flags.set(ev.id+"_complete",true);
   if (flags && ev.type === "questComplete" && ev.id === "cracked_signal") {
     flags.set("drones_cleared", true);
     flags.set("cracked_signal_complete", true);
@@ -390,7 +393,9 @@ let pendingSpawn = null;
 function flushSpawn() {
   if (!pendingSpawn) return;
   if (world.story?.busy()) return;
-  combat.onQuestEvent(pendingSpawn);
+  const ev=pendingSpawn; spawnOwner=ev.quest;questEnemyIds.clear();
+  for(let i=0;i<ev.count;i++){const a=i*2*Math.PI/ev.count;const pos=ev.points?.[i]||{x:ev.at.x+Math.cos(a)*ev.at.radius,z:ev.at.z+Math.sin(a)*ev.at.radius};const e=combat.spawn(ev.enemy,pos);if(e)questEnemyIds.add(e.id);}
+
   pendingSpawn = null;
 }
 function syncStoryFlags(def, state) {
@@ -401,18 +406,12 @@ function syncStoryFlags(def, state) {
     flags.set("cracked_signal_complete", true);
     return;
   }
-  if (!state.active || !def) return;
-  if (state.active.step >= 3) flags.set("drones_cleared", true);
+  if (!state.accepted?.cracked_signal || !def) return;
+  flags.set("quest_cracked_signal_started",true);
+  if (state.accepted.cracked_signal.step >= 3) flags.set("drones_cleared", true);
 }
-function queueResumeSpawn(def, state) {
-  if (!state?.active || !def) return;
-  const obj = def.objectives[state.active.step];
-  if (obj?.type === "defeat" && obj.spawn) {
-    pendingSpawn = { type: "spawnEnemies", enemy: obj.enemy, count: obj.spawn.count ?? Math.max(0, (obj.count || 0) - (state.active.progress || 0)), at: { x: obj.spawn.x, z: obj.spawn.z, radius: obj.spawn.radius ?? 3 } };
-    flushSpawn();
-  }
-}
-const quests = createQuests({ scene, THREE, ui: { hud: worldHud }, onEvent: routeEvent, talkMode: "external" });
+function queueResumeSpawn(def,state) { /* The quest engine reconciles the remaining scoped enemies on update. */ }
+const quests = createQuests({ scene, THREE, ui: { hud: worldHud }, onEvent: routeEvent, talkMode: "external", heightAt:(x,z)=>world.heightAt(x,z) });
 const combat = createCombat({ scene, THREE, camera, player: characterRoot, canvas, toonGradient,
   collides: world.collides, setFacing: world.setFacing, ui: { backButton }, onEvent: routeEvent, bounds: 57,
   animator: () => (selectedCharacter === "kaizen" ? kaizenVrm : echoVrm)?.userData.vrmController });
@@ -437,11 +436,12 @@ enterButton.addEventListener("click", async () => {
   customFigure.visible = figure === customFigure;
   worldCharacter.textContent = characterName;
   bodyElement.classList.add("world-mode");
+  await Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph"].map(id=>quests.load("./src/quests/"+id+".json")));
   world.enter({ figure, characterName });
   combat.setCharacter(characterName === "Kaizen" ? "kaizen" : "echo7");
   combat.setActive(true);
   quests.setActive(true);
-  quests.load("./src/quests/cracked_signal.json").then((def) => {
+  Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph"].map(id=>quests.load("./src/quests/"+id+".json"))).then(([def]) => {
     syncStoryFlags(def, quests.getState());
     queueResumeSpawn(def, quests.getState());
   }).catch((error) => console.warn("Quest data unavailable", error));

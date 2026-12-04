@@ -1,0 +1,47 @@
+{
+  "id": "above_the_noise",
+  "title": "Above the Noise",
+  "zone": "Neon Plaza",
+  "summary": "Follow a safe rooftop practice route.",
+  "giver": "roof_runner",
+  "npcs": {
+    "roof_runner": {
+      "name": "Roof Runner",
+      "x": 28.0,
+      "z": -12.0,
+      "color": "#48e8ec"
+    }
+  },
+  "objectives": [
+    {
+      "type": "goto",
+      "x": 32,
+      "z": -17,
+      "r": 3,
+      "text": "Reach the marked location"
+    },
+    {
+      "type": "goto",
+      "x": 38,
+      "z": -23,
+      "r": 3,
+      "text": "Reach the marked location"
+    },
+    {
+      "type": "goto",
+      "x": 40,
+      "z": -29,
+      "r": 3,
+      "text": "Reach the marked location"
+    },
+    {
+      "type": "talk",
+      "npc": "roof_runner",
+      "text": "Report the route"
+    }
+  ],
+  "reward": {
+    "text": "Archive entry: Roof Routes"
+  },
+  "complete": "Archive entry: Roof Routes"
+}

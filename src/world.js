@@ -71,7 +71,7 @@ export function createWorld({
   const colliders = [];
   let baseColliderCount = 0;
   let heightNow = 0;
-  const story = createStory({ THREE, group, camera, controls, characterRoot, toonGradient, colliders, ui });
+  const story = createStory({ THREE, group, camera, controls, characterRoot, toonGradient, colliders, ui, heightAt: (x,z)=>region?.heightAt(x,z)??0 });
   let active = false;
   let figure = null;
   let moveX = 0;
@@ -279,6 +279,7 @@ export function createWorld({
       colliders.unshift(...region.colliders);
       window.__region = region;
     }
+    region.anchors.forEach(a=>a.visible=false);
     baseColliderCount = region.colliders.length;
     creatorObjects.forEach((object) => {
       object.visible = false;

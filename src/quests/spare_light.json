@@ -1,0 +1,54 @@
+{
+  "id": "spare_light",
+  "title": "Spare Light",
+  "zone": "Neon Plaza",
+  "summary": "Recover discarded cells for the market lamps.",
+  "giver": "repair_vendor",
+  "npcs": {
+    "repair_vendor": {
+      "name": "Repair Vendor",
+      "x": -25.0,
+      "z": 5.0,
+      "color": "#ffb84d"
+    }
+  },
+  "objectives": [
+    {
+      "type": "goto",
+      "x": -34,
+      "z": 10,
+      "r": 3,
+      "text": "Reach the marked location"
+    },
+    {
+      "type": "collect",
+      "item": "discarded_cell",
+      "count": 3,
+      "text": "Collect three discarded cells",
+      "spawn": [
+        {
+          "x": -35,
+          "z": 8
+        },
+        {
+          "x": -37,
+          "z": 11
+        },
+        {
+          "x": -32,
+          "z": 13
+        }
+      ],
+      "ordered": false
+    },
+    {
+      "type": "talk",
+      "npc": "repair_vendor",
+      "text": "Return to the repair stall"
+    }
+  ],
+  "reward": {
+    "text": "Archive entry: Market Repairs; lamps restored"
+  },
+  "complete": "Archive entry: Market Repairs; lamps restored"
+}

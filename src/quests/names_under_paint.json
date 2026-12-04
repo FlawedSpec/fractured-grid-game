@@ -1,0 +1,54 @@
+{
+  "id": "names_under_paint",
+  "title": "Names Under Paint",
+  "zone": "Neon Plaza",
+  "summary": "Recover three erased memorial fragments.",
+  "giver": "wall_keeper",
+  "npcs": {
+    "wall_keeper": {
+      "name": "Wall Keeper",
+      "x": -12.0,
+      "z": -18.0,
+      "color": "#d8c6b4"
+    }
+  },
+  "objectives": [
+    {
+      "type": "goto",
+      "x": -15,
+      "z": -26,
+      "r": 3,
+      "text": "Reach the marked location"
+    },
+    {
+      "type": "collect",
+      "item": "chalk_rubbing",
+      "count": 3,
+      "text": "Recover three chalk rubbings",
+      "spawn": [
+        {
+          "x": -13,
+          "z": -25
+        },
+        {
+          "x": -17,
+          "z": -28
+        },
+        {
+          "x": -19,
+          "z": -24
+        }
+      ],
+      "ordered": false
+    },
+    {
+      "type": "talk",
+      "npc": "wall_keeper",
+      "text": "Return the rubbings"
+    }
+  ],
+  "reward": {
+    "text": "Archive entry: Names Remembered"
+  },
+  "complete": "Archive entry: Names Remembered"
+}

@@ -1,6 +1,6 @@
 {
   "id": "act1",
-  "title": "Act 1 \u00b7 The Hum",
+  "title": "Act 1 · The Hum",
   "quest": {
     "id": "cracked_signal",
     "title": "Cracked Signal",
@@ -53,7 +53,10 @@
     "drones_cleared": false,
     "cracked_signal_complete": false,
     "player_kaizen": false,
-    "talked_echo7": false
+    "talked_echo7": false,
+    "quest_missing_glyph_started": false,
+    "missing_glyph_complete": false,
+    "missing_glyph_exchange": false
   },
   "cutscenes": {
     "intro": {
@@ -244,8 +247,8 @@
       "speaker": "lumi",
       "label": "Lumi",
       "pos": [
-        4.2,
-        1.5
+        2.6,
+        3.1
       ],
       "kind": "orb",
       "tint": "#59e8ff",
@@ -271,6 +274,10 @@
         {
           "node": "lumi_1"
         }
+      ],
+      "lines": [
+        "One thing. Next step.",
+        "That hum is definitely not me."
       ]
     },
     {
@@ -278,8 +285,8 @@
       "speaker": "kaizen",
       "label": "Kaizen",
       "pos": [
-        -3.4,
-        -5.3
+        -3.0,
+        -6.0
       ],
       "kind": "figure",
       "tint": "#2a2236",
@@ -295,15 +302,19 @@
           "node": "kaizen_1"
         }
       ],
-      "hideFor": "kaizen"
+      "hideFor": "kaizen",
+      "lines": [
+        "Keep the exits clear.",
+        "Kage sees more than I do."
+      ]
     },
     {
       "id": "echo7",
       "speaker": "echo7",
       "label": "ECHO-7",
       "pos": [
-        -3.4,
-        -5.3
+        -3.0,
+        -6.0
       ],
       "kind": "figure",
       "tint": "#e8e2ff",
@@ -319,15 +330,16 @@
         {
           "node": "e7_1"
         }
-      ]
+      ],
+      "lines": []
     },
     {
       "id": "cipher",
       "speaker": "cipher",
       "label": "Cipher",
       "pos": [
-        3.8,
-        -5.3
+        0.0,
+        -12.0
       ],
       "kind": "figure",
       "tint": "#3a2a5c",
@@ -360,6 +372,10 @@
         {
           "node": "cipher_1"
         }
+      ],
+      "lines": [
+        "The gap is deliberate.",
+        "Scribe, check that glyph."
       ]
     }
   ],
@@ -689,7 +705,7 @@
     },
     "cipher_yes3": {
       "speaker": "narrator",
-      "text": "NEW QUEST \u00b7 Cracked Signal. Find and silence the three Dominion survey beacons.",
+      "text": "NEW QUEST · Cracked Signal. Find and silence the three Dominion survey beacons.",
       "end": true,
       "set": {
         "quest_cracked_signal_started": true
@@ -793,6 +809,61 @@
     "e7_again": {
       "speaker": "echo7",
       "text": "The scholar is by the north wall. I'll keep listening to the stone.",
+      "end": true
+    },
+    "missing_glyph_offer": {
+      "speaker": "cipher",
+      "text": "I need time to read the partial sentence.",
+      "next": "missing_glyph_choice"
+    },
+    "missing_glyph_choice": {
+      "speaker": "player",
+      "text": "I can look for the missing glyph.",
+      "choices": [
+        {
+          "text": "I will look for it.",
+          "next": "missing_glyph_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "missing_glyph_decline"
+        }
+      ]
+    },
+    "missing_glyph_accept": {
+      "speaker": "player",
+      "text": "I will look for it.",
+      "end": true,
+      "set": {
+        "quest_missing_glyph_started": true
+      },
+      "event": {
+        "questStart": "missing_glyph"
+      }
+    },
+    "missing_glyph_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "missing_glyph_complete": {
+      "speaker": "cipher",
+      "text": "A signal is being suppressed. I need time to read it.",
+      "next": "missing_glyph_scribe"
+    },
+    "missing_glyph_complete2": {
+      "speaker": "player",
+      "text": "That does not tell us who fractured the Grid.",
+      "end": true
+    },
+    "missing_glyph_scribe": {
+      "speaker": "scribe",
+      "text": "Correction: the sentence is partial.",
+      "next": "missing_glyph_complete2"
+    },
+    "missing_glyph_mid": {
+      "speaker": "cipher",
+      "text": "Look for the etched fragment at the Memory Wall.",
       "end": true
     }
   }

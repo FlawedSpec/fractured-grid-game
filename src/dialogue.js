@@ -1,3 +1,4 @@
+import { buildFigure as buildToonFigure, questMark } from "./npcs.js";
 /* Fractured Grid · story layer: dialogue box, flags, cutscene player, plaza NPCs.
    Exports: createFlags, storyEvents, onQuestStart, createStory.
    Quest hook: every quest start dispatches `questStart` ({ id, title, summary }) on both `storyEvents`
@@ -79,9 +80,15 @@ body.story-busy .joystick, body.story-busy #fg-actions, body.story-busy .fg-keys
   .sb-interact .sb-interact-label { font-size:10px; }
 }
 @media (pointer:coarse) { .sb-interact kbd { display:none; } }
+.fg-qmarks{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden}
+.fg-qmark{position:absolute;left:0;top:0;display:none;font:800 34px/1 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:0;pointer-events:none;text-shadow:-2px -2px 0 #160d22,2px -2px 0 #160d22,-2px 2px 0 #160d22,2px 2px 0 #160d22,0 4px 10px #000;animation:fgQbob 1.4s ease-in-out infinite}
+.fg-qmark[data-on="true"]{display:block}
+.fg-qmark[data-mark="!"]{color:#ffd166;filter:drop-shadow(0 0 8px #ffd166)}
+.fg-qmark[data-mark="?"]{color:#48e8ec;filter:drop-shadow(0 0 8px #48e8ec)}
+@keyframes fgQbob{50%{margin-top:-6px}}
 `;
 
-export function createStory({ THREE, group, camera, controls, characterRoot, toonGradient, colliders, ui }) {
+export function createStory({ THREE, group, camera, controls, characterRoot, toonGradient, colliders, ui, heightAt = () => 0 }) {
   /* ---------- DOM ---------- */
   const style = document.createElement("style");
   style.textContent = CSS;
@@ -96,7 +103,9 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   interact.type = "button";
   interact.className = "sb-interact";
   interact.innerHTML = `<kbd>E</kbd><span class="sb-interact-label">Talk</span>`;
-  document.body.append(overlay, root, interact);
+  const markLayer = document.createElement("div");
+  markLayer.className = "fg-qmarks";
+  document.body.append(overlay, root, interact, markLayer);
   const el = {
     choices: root.querySelector(".sb-choices"), box: root.querySelector(".sb-box"), name: root.querySelector(".sb-name"),
     text: root.querySelector(".sb-text"), next: root.querySelector(".sb-next"), skip: root.querySelector(".sb-skip"),
@@ -199,11 +208,22 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   }
   function talk(npc) {
     currentNpc = npc;
+    const state=window.__quests?.getState(); const id=npc.def.id;
+    const qid=id==="cipher"&&state?.done.includes("cracked_signal")?"missing_glyph":npc.def.quest;
+    if(id==="shelter_keeper"&&state?.accepted.offline_delivery?.objective?.npc===id){runNode("shelter_delivery");return;}
+    if(qid&&state){const q=state.accepted[qid];
+      if(state.available.includes(qid)){runNode(qid+"_offer");return;}
+      if((state.done.includes(qid)||q?.objective?.type==="talk"&&q.objective.npc===id&&!(qid==="missing_glyph"&&q.step===0))&&!flags.has(qid+"_exchange")){runNode(qid+"_complete");return;}
+      if(qid==="missing_glyph"&&q){runNode(qid+"_mid");return;}
+      if(npc.def.quest){runNode(id+"_idle");return;}
+    }
     const entry = npc.def.entry.find((e) => flags.test(e.if));
     runNode(entry.node);
   }
   function closeConversation() {
     const npc = currentNpc?.def?.id;
+    const qid=currentNpc?.def.quest || (npc==="cipher"?"missing_glyph":null);
+    if(qid && currentNode===data.nodes[qid+"_complete2"])flags.set(qid+"_exchange",true);
     currentNode = null; currentNpc = null; hideBox();
     if (npc) emitStoryEvent("talk", { type: "talk", npc });
   }
@@ -262,30 +282,11 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   }
   const outlineMat = new THREE.MeshBasicMaterial({ color: "#160d22", side: THREE.BackSide });
   const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, gradientMap: toonGradient, ...extra });
-  function buildFigure(def) {
-    const g = new THREE.Group();
-    const body = toon(def.tint), accent = toon(def.accent, { emissive: def.accent, emissiveIntensity: 1.1 }), skin = toon("#d9b8a4");
-    const torso = outlined(new THREE.CapsuleGeometry(0.2, 0.62, 4, 10), body, g); torso.position.y = 0.78;
-    const legs = outlined(new THREE.CylinderGeometry(0.17, 0.13, 0.5, 10), body, g); legs.position.y = 0.26;
-    const head = outlined(new THREE.SphereGeometry(0.17, 14, 12), skin, g); head.position.y = 1.5;
-    const hair = outlined(new THREE.SphereGeometry(0.185, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), toon(def.id === "kaizen" ? "#17121f" : "#e9e2ff"), g, 1.05);
-    hair.position.y = 1.53;
-    const sash = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.02, 6, 20), accent); sash.rotation.x = Math.PI / 2; sash.position.y = 1.0; g.add(sash);
-    const tags = { head };
-    if (def.id === "kaizen") {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.95), accent); blade.position.set(0.16, 0.95, 0.16); blade.rotation.set(0.5, 0, 0.35); g.add(blade);
-    } else if (def.id === "cipher") {
-      const book = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 0.26), accent); book.position.set(0, 1.12, 0.38); book.rotation.x = -0.5; g.add(book); tags.book = book;
-      const owl = outlined(new THREE.SphereGeometry(0.075, 10, 8), toon("#ffe9a8", { emissive: "#ffd166", emissiveIntensity: 0.5 }), g, 1.1); owl.position.set(0.18, 1.72, 0); tags.owl = owl;
-    }
-    g.scale.setScalar(0.95);
-    return { g, tags };
-  }
   function buildNpcs() {
     npcGroup = new THREE.Group(); npcGroup.name = "Story NPCs"; group.add(npcGroup);
     for (const def of data.npcs) {
       if (def.hideFor === playerKey || (def.showFor && def.showFor !== playerKey)) continue;
-      const holder = new THREE.Group(); holder.position.set(def.pos[0], 0, def.pos[1]);
+      const holder = new THREE.Group(); holder.position.set(def.pos[0], heightAt(...def.pos), def.pos[1]);
       let parts = {};
       if (def.kind === "orb") {
         const orb = outlined(new THREE.SphereGeometry(0.2, 16, 12), toon(def.tint, { emissive: def.tint, emissiveIntensity: 1.6 }), holder, 1.12);
@@ -293,23 +294,28 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.012, 6, 28), new THREE.MeshBasicMaterial({ color: def.tint }));
         ring.position.y = 1.5; holder.add(ring); parts.ring = ring;
       } else {
-        const built = buildFigure(def); holder.add(built.g); parts = built.tags; parts.fig = built.g;
+        const built = buildToonFigure(THREE, def, toonGradient); holder.add(built.g); parts = built.tags; parts.fig = built.g;
         if (def.id === "kaizen") { // Kage waits at her side: small placeholder wolf
           const wolf = new THREE.Group();
           const wb = outlined(new THREE.BoxGeometry(0.28, 0.26, 0.7), toon("#566083"), wolf); wb.position.y = 0.38;
           const wh = outlined(new THREE.BoxGeometry(0.22, 0.2, 0.26), toon("#566083"), wolf); wh.position.set(0, 0.5, 0.42);
           const eye = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.03), toon("#59e8ff", { emissive: "#59e8ff", emissiveIntensity: 2 })); eye.position.set(0, 0.54, 0.55); wolf.add(eye);
-          wolf.position.set(0.75, 0, 0.15); holder.add(wolf);
-          colliders.push({ x: def.pos[0] + 0.75, z: def.pos[1] + 0.15, r: 0.35, story: true });
+          wolf.position.set(-2, 0, 0); holder.add(wolf);
+          colliders.push({ x: def.pos[0] - 2, z: def.pos[1], r: 0.35, story: true });
         }
-        colliders.push({ x: def.pos[0], z: def.pos[1], r: 0.55, story: true });
+        /* Side/ambient residents stand on the authored walkways; only story figures block movement. */
+        if (["kaizen", "cipher", "echo7"].includes(def.id)) colliders.push({ x: def.pos[0], z: def.pos[1], r: 0.55, story: true });
       }
-      const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.1), new THREE.MeshBasicMaterial({ color: def.accent || def.tint }));
-      marker.position.y = def.kind === "orb" ? 2.05 : 2.05; holder.add(marker);
+      const marker = questMark(THREE);
+      marker.position.y = 2.55; holder.add(marker);
       const floor = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.02, 6, 36), new THREE.MeshBasicMaterial({ color: def.accent || def.tint, transparent: true, opacity: 0.7 }));
       floor.rotation.x = Math.PI / 2; floor.position.y = 0.03; holder.add(floor);
       npcGroup.add(holder);
-      npcs.push({ def, holder, marker, floor, parts, yaw: Math.PI });
+      const chip = document.createElement("div");
+      chip.className = "fg-qmark";
+      chip.dataset.npc = def.id;
+      markLayer.append(chip);
+      npcs.push({ def, holder, marker, floor, parts, yaw: Math.PI, chip });
     }
   }
   function destroyNpcs() {
@@ -318,13 +324,14 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
       npcGroup.traverse((o) => { o.geometry?.dispose?.(); if (o.material && o.material !== outlineMat) o.material.dispose?.(); });
       npcGroup.removeFromParent();
     }
+    markLayer.replaceChildren();
     npcGroup = null; npcs = [];
   }
 
   /* ---------- lifecycle ---------- */
   async function load() {
     if (data) return data;
-    loading ||= fetch("./src/story/act1.json").then((r) => { if (!r.ok) throw new Error("act1.json " + r.status); return r.json(); });
+    loading ||= Promise.all(["act1","side_npcs"].map(async id=>{const r=await fetch("./src/story/"+id+".json");if(!r.ok)throw Error(id);return r.json();})).then(([a,b])=>({...a,npcs:[...a.npcs,...b.npcs],nodes:{...a.nodes,...b.nodes},speakers:{...a.speakers,...b.speakers},flags:{...a.flags,...b.flags}}));
     data = await loading;
     flags = createFlags(data.flags, true);
     return data;
@@ -378,11 +385,29 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
         npc.parts.ring.position.y = npc.parts.orb.position.y;
         npc.parts.ring.rotation.set(time * 0.9, time * 1.3, 0);
       }
-      npc.marker.position.y = 2.05 + Math.sin(time * 2.6 + wp.z) * 0.06;
-      npc.marker.rotation.y = time * 1.8;
-      npc.marker.visible = !busy();
+      npc.marker.position.y = 2.55 + Math.sin(time * 2.6 + wp.z) * 0.08;
+      const state=window.__quests?.getState(); const id=npc.def.id; const qid=id==="cipher"?(state?.done.includes("cracked_signal")?"missing_glyph":"cracked_signal"):npc.def.quest; const target=Object.values(state?.accepted||{}).some(q=>q.objective?.type==="talk"&&q.objective.npc===id); const mark=target?"?":state?.available.includes(qid)?"!":""; npc.marker.visible=!busy()&&!!mark; for(const c of npc.marker.children)c.visible=c.name===mark;
+      const chip=npc.chip;
+      if(chip){
+        chip.dataset.mark=mark||"";
+        let on=false;
+        if(!busy()&&mark){
+          tmp.set(wp.x, 2.08, wp.z).project(camera);
+          const inFront=tmp.z>-1&&tmp.z<1&&tmp.x>-1.15&&tmp.x<1.15&&tmp.y>-1.2&&tmp.y<1.2;
+          if(inFront && d<20){
+            const sx=(tmp.x*0.5+0.5)*window.innerWidth;
+            const sy=(-tmp.y*0.5+0.5)*window.innerHeight;
+            const sc=Math.max(0.72, Math.min(1.25, 1.15-d/42));
+            chip.textContent=mark;
+            chip.style.transform=`translate(${sx}px,${sy}px) translate(-50%,-100%) scale(${sc})`;
+            on=true;
+          }
+        }
+        chip.dataset.on=on?"true":"false";
+        if(!on) chip.textContent="";
+      }
       npc.floor.material.opacity = 0.5 + Math.sin(time * 2.2) * 0.2;
-      if (d < bestD) { best = npc; bestD = d; }
+      if (d < bestD && Math.abs(characterRoot.position.y-wp.y)<1.5) { best = npc; bestD = d; }
     }
     nearest = best;
     const showPrompt = Boolean(best) && !busy();
@@ -406,10 +431,10 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
     if (event.target?.matches?.("input, textarea, select, [contenteditable='true']")) return;
     const key = event.key.toLowerCase();
     if (busy()) {
-      if (key === " " || key === "enter" || key === "e") { event.preventDefault(); if (!event.repeat) advance(); }
+      if (key === " " || key === "enter" || (key === "e" || key === "f")) { event.preventDefault(); if (!event.repeat) advance(); }
       else if (key === "escape" && cutscene) endCutscene();
       else if (/^[1-9]$/.test(key) && choiceList.length && !typing) pickChoice(Number(key) - 1);
-    } else if (key === "e" && nearest && !event.repeat && !cutscene) {
+    } else if ((key === "e" || key === "f") && nearest && !event.repeat && !cutscene) {
       event.preventDefault(); talk(nearest);
     }
   });

@@ -1,0 +1,55 @@
+{
+  "id": "missing_glyph",
+  "title": "The Missing Glyph",
+  "zone": "Memory Wall",
+  "summary": "Recover the etched fragment for Cipher.",
+  "giver": "cipher",
+  "requires": [
+    "cracked_signal"
+  ],
+  "npcs": {
+    "cipher": {
+      "name": "Cipher",
+      "x": 0.0,
+      "z": -12.0,
+      "color": "#ffd166",
+      "line": "The hum just changed. Bring me silence, and I'll bring you a sentence."
+    }
+  },
+  "objectives": [
+    {
+      "type": "talk",
+      "npc": "cipher",
+      "text": "Talk to Cipher"
+    },
+    {
+      "type": "goto",
+      "x": -15,
+      "z": -25,
+      "r": 3,
+      "text": "Reach the marked location"
+    },
+    {
+      "type": "collect",
+      "item": "etched_fragment",
+      "count": 1,
+      "text": "Collect the etched fragment",
+      "spawn": [
+        {
+          "x": -15,
+          "z": -25
+        }
+      ],
+      "ordered": false
+    },
+    {
+      "type": "talk",
+      "npc": "cipher",
+      "text": "Return to Cipher"
+    }
+  ],
+  "reward": {
+    "text": "Archive entry: Partial Glyph"
+  },
+  "complete": "Archive entry: Partial Glyph"
+}
