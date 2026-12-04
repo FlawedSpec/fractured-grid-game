@@ -90,6 +90,19 @@ body.story-busy .joystick, body.story-busy #fg-actions, body.story-busy .fg-keys
 .fg-qmark[data-mark="!"]{color:#ffd166;filter:drop-shadow(0 0 8px #ffd166)}
 .fg-qmark[data-mark="?"]{color:#48e8ec;filter:drop-shadow(0 0 8px #48e8ec)}
 @keyframes fgQbob{50%{margin-top:-6px}}
+/* Dialogue uses the same translucent night-glass palette as the journal. */
+.sb-root{font-family:var(--fg-sans);gap:12px}
+.sb-box,.sb-choice,.sb-skip,.sb-interact{background:rgba(13,10,24,.52);border:1px solid var(--fg-line);border-radius:8px;box-shadow:none;backdrop-filter:blur(12px)}
+.sb-box{padding:24px 18px 24px}.sb-box::before{height:1px;left:0;right:0;background:linear-gradient(90deg,transparent,var(--accent,#c98bff),transparent)}
+.sb-name{font:600 23px/1 var(--fg-serif);letter-spacing:.035em;text-transform:none;color:var(--fg-ink);background:rgba(13,10,24,.55);border:1px solid var(--fg-line);border-radius:4px;clip-path:none;box-shadow:none;padding:4px 12px;top:-16px}
+.sb-text{font-size:clamp(15px,3.8vw,19px);line-height:1.5;text-shadow:0 1px 3px #100b1b}
+.sb-choice:hover,.sb-choice:focus-visible{background:rgba(55,38,79,.5);border-color:var(--fg-accent)}
+.sb-skip{min-width:44px;top:4px;right:8px;margin:0;transform:translateY(-50%);font-size:11px}
+.sb-interact{font:600 14px var(--fg-sans);min-width:44px;min-height:44px;padding:8px 14px;border-color:rgba(169,236,235,.45)}
+.sb-interact kbd{background:transparent;color:var(--fg-accent);border:1px solid var(--fg-line);border-radius:3px;font-weight:600}
+.fg-qmark{font:700 32px/1 var(--fg-serif);text-shadow:0 1px 3px #100b1b,0 0 8px currentColor}.fg-qmark[data-mark="!"],.fg-qmark[data-mark="?"]{filter:none}
+@media(pointer:coarse){.sb-interact{width:56px;height:56px;min-height:56px;max-width:56px;padding:0;border-radius:50%;font-size:12px}.sb-interact .sb-interact-label{font-size:12px;letter-spacing:.02em}}
+
 `;
 
 export function createStory({ THREE, group, camera, controls, characterRoot, toonGradient, colliders, ui, heightAt = () => 0 }) {

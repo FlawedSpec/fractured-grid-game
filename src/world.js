@@ -287,7 +287,7 @@ export function createWorld({
     ui.bottomUI.hidden = true;
     ui.editor.hidden = true;
     ui.enterButton.hidden = true;
-    ui.backButton.hidden = false;
+    (ui.settingsButton || ui.backButton).hidden = false;
     ui.hud.hidden = false;
     joystick.hidden = !window.matchMedia("(pointer: coarse)").matches;
     ui.hudHint.textContent = matchMedia("(pointer: coarse)").matches ? "Use the joystick" : "WASD to move";
@@ -346,7 +346,7 @@ export function createWorld({
     ui.bottomUI.hidden = false;
     ui.editor.hidden = false;
     ui.enterButton.hidden = false;
-    ui.backButton.hidden = true;
+    (ui.settingsButton || ui.backButton).hidden = true;
     ui.hud.hidden = true;
     joystick.hidden = true;
     characterRoot.position.set(0, 0.2, 0);

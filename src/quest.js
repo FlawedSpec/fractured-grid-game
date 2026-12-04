@@ -47,7 +47,57 @@ export function createQuests({
   function closeJournal(){ journal.hidden = true; }
   function openJournal(){ if(!active || document.body.classList.contains("story-busy")) return; renderJournal(); journal.hidden = false; }
   function available(){ return [...defs.values()].filter(d => !accepted.has(d.id) && !save.done.includes(d.id) && (d.requires || []).every(id => save.done.includes(id))).map(d=>d.id); }
-  function renderJournal(){ panel.replaceChildren(); const close = el("button", "", "Close"); close.onclick=closeJournal; panel.append(close); for(const section of ["Main","Side","Complete"]){ panel.append(el("h2","",section)); for(const d of defs.values()){ const q=accepted.get(d.id), done=save.done.includes(d.id); if(!done && !q && !available().includes(d.id)) continue; if(section !== (done ? "Complete" : ["cracked_signal","missing_glyph"].includes(d.id)?"Main":"Side")) continue; const row=el("button","fg-journal-row"); row.textContent=d.title+" — "+d.summary+" · "+(done?"Completed · "+(d.reward?.text||""):q?d.objectives[q.step].text:"Available"); row.disabled=!q; row.onclick=()=>{trackQuest(d.id);closeJournal();}; panel.append(row); } } }
+  function renderJournal(){
+    panel.replaceChildren();
+    const head = el("header", "fg-journal-head");
+    const heading = el("h2", "", "Quest Journal");
+    const close = el("button", "", "Close"); close.type = "button"; close.onclick = closeJournal;
+    head.append(heading, close);
+    const tabs = el("nav", "fg-journal-tabs"); tabs.setAttribute("aria-label", "Quest categories");
+    const body = el("div", "fg-journal-body");
+    const list = el("div", "fg-journal-list");
+    const detail = el("article", "fg-journal-detail");
+    body.append(list, detail); panel.append(head, tabs, body);
+    const eligible = [...defs.values()].filter(d => save.done.includes(d.id) || accepted.has(d.id) || available().includes(d.id));
+    const category = d => save.done.includes(d.id) ? "Completed" : ["cracked_signal", "missing_glyph"].includes(d.id) ? "Main" : "Side";
+    function showDetail(d){
+      detail.replaceChildren();
+      if(!d){ detail.append(el("p", "", "No quests in this section.")); return; }
+      const q = accepted.get(d.id), done = save.done.includes(d.id);
+      const title = el("h3"); title.textContent = d.title;
+      const summary = el("p"); summary.textContent = d.summary || "";
+      const objectives = el("ol");
+      d.objectives.forEach((obj,i) => {
+        const item = el("li", done || (q && i < q.step) ? "done" : q && i === q.step ? "now" : "");
+        item.textContent = (done || (q && i < q.step) ? "✓ " : "") + (obj.text || obj.type);
+        objectives.append(item);
+      });
+      detail.append(title, summary, el("h4", "", "Objectives"), objectives);
+      if(done && d.reward?.text){ const reward = el("p"); reward.textContent = d.reward.text; detail.append(el("h4", "", "Reward"), reward); }
+    }
+    function select(section){
+      for(const tab of tabs.children) tab.setAttribute("aria-selected", String(tab.textContent === section));
+      list.replaceChildren();
+      const entries = eligible.filter(d => category(d) === section);
+      const selected = entries.find(d => d.id === current?.def.id) || entries[0];
+      for(const d of entries){
+        const q = accepted.get(d.id), done = save.done.includes(d.id);
+        const row = el("button", "fg-journal-row"); row.type = "button";
+        const title = el("span"); title.textContent = d.title;
+        const status = el("small", "", done ? "Completed" : q ? "Accepted" : "Available");
+        row.append(title,status); row.setAttribute("aria-current", String(d === selected));
+        const preview = () => { for(const r of list.children) r.setAttribute("aria-current", String(r === row)); showDetail(d); };
+        row.onfocus = preview; row.onpointerenter = preview;
+        row.onclick = () => { if(q){ trackQuest(d.id); closeJournal(); } else preview(); };
+        list.append(row);
+      }
+      showDetail(selected);
+    }
+    for(const section of ["Main", "Side", "Completed"]){
+      const tab = el("button", "", section); tab.type = "button"; tab.onclick = () => select(section); tabs.append(tab);
+    }
+    select(current ? category(current.def) : "Main");
+  }
 
   /* ---------- 3D markers ---------- */
   const markerGroup = new THREE.Group();
@@ -182,7 +232,7 @@ export function createQuests({
   }
   function renderTracker() {
     if (!active) { tracker.hidden = true; return; }
-    if (!current) { tracker.hidden=false; tracker.textContent="J / Log — quests available"; tracker.append(log); placeTracker(); return; }
+    if (!current) { tracker.hidden=false; tracker.textContent="No quest tracked"; tracker.append(log); placeTracker(); return; }
     tracker.hidden = false;
     const { def } = current;
     tracker.innerHTML = "";

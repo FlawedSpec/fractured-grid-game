@@ -1,7 +1,7 @@
 /* Shared HUD helpers for the quest and combat modules: one stylesheet and one action-button cluster.
    Layout contract (phone 412x915, all fixed):
      top-left      existing #world-hud, quest tracker sits directly under it
-     top-right     existing Back button, then the HP / energy bars under it
+     top-right     Settings gear, then the HP / energy bars under it
      bottom-left   existing joystick (124px)
      bottom-right  action cluster: Strike (72), Dodge (56), Aegis / special (56), Talk (56)
      centre        toasts (26% down), key hints (desktop only, bottom centre) */
@@ -20,7 +20,7 @@ const CSS = `
 .fg-tracker .t-obj.done i{background:#48e8ec;border-color:#48e8ec}
 .fg-tracker .t-obj.now{color:#fff}.fg-tracker .t-obj.now i{background:#b84cff;box-shadow:0 0 8px #b84cff}
 .fg-toast-wrap{left:50%;top:26vh;transform:translateX(-50%);width:min(86vw,340px);display:flex;flex-direction:column;align-items:center;gap:8px}
-.fg-toast{width:100%;padding:11px 16px;text-align:center;animation:fg-toast-in .35s ease-out both}
+.fg-toast{width:100%;padding:11px 16px;text-align:center;opacity:1;animation:none}
 .fg-toast.out{animation:fg-toast-out .5s ease-in both}
 .fg-toast .k{display:block;font-size:10px;letter-spacing:.2em;color:#48e8ec;text-transform:uppercase}
 .fg-toast .m{display:block;font-size:15px;color:#fff;margin-top:2px}
@@ -61,6 +61,34 @@ const CSS = `
 .fg-dmg{left:0;top:0;font:800 16px system-ui,sans-serif;color:#fff;text-shadow:0 0 6px #b84cff,0 2px 0 #3a1260;will-change:transform,opacity}
 .fg-dmg.me{color:#ff7bb5}
 @media(min-width:700px) and (min-height:600px){.fg-tracker{top:104px}.fg-bars{top:84px}}
+/* Night-glass HUD: retain the existing fixed layout and all fill hooks. */
+.fg-hud{font:500 13px/1.3 var(--fg-sans);letter-spacing:.025em;color:var(--fg-ink)}
+.fg-panel{border:1px solid var(--fg-line);border-radius:8px;background:var(--fg-glass);box-shadow:none;backdrop-filter:blur(7px)}
+.fg-tracker{width:min(250px,calc(100vw - 190px));padding:8px 10px;gap:4px;border-left:1px solid var(--fg-accent);max-height:32dvh;overflow:auto}
+.fg-tracker .t-kick{color:var(--fg-accent);font-size:10px;letter-spacing:.16em}
+.fg-tracker .t-title{font-size:15px;font-weight:600}
+.fg-tracker .t-obj{font-size:12px;gap:8px}.fg-tracker .t-obj i{flex-basis:6px;height:6px;border-width:1px;margin-top:5px}.fg-tracker .t-obj.now i{box-shadow:none;background:var(--fg-accent);border-color:var(--fg-accent)}
+.fg-bars{top:calc(max(16px,env(safe-area-inset-top)) + 54px);width:min(150px,calc(100vw - 2*var(--fg-edge) - 226px));padding:6px 8px;gap:8px;background:transparent;border:0;backdrop-filter:none}
+.fg-bar{height:9px;border-radius:2px;overflow:visible;margin-top:10px;background:rgba(15,10,25,.45)}.fg-bar b{border-radius:1px}.fg-bar span{top:-14px;left:0;font-size:10px;line-height:12px;letter-spacing:.12em}.fg-bar.hp b{background:#d98eae}.fg-bar.en b{background:#8ddddd}
+.fg-btn{background:rgba(24,14,37,.35);border-width:1px;font:600 10px var(--fg-sans);box-shadow:none!important}.fg-btn svg{stroke-width:1.4}.fg-btn:active,.fg-btn.press{background:rgba(147,68,208,.45)}
+.fg-keys{background:transparent;border:0;backdrop-filter:none;border-radius:0;padding:5px 10px;text-shadow:0 1px 4px #000}.fg-keys kbd{font:600 11px var(--fg-sans);border-radius:3px;background:rgba(13,10,24,.35)}
+.fg-toast-wrap{top:42vh;z-index:12;width:min(78vw,320px)}
+.fg-toast{border:0;border-radius:0;background:rgba(10,8,18,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-block:1px solid rgba(169,236,235,.45);padding:12px 18px;text-shadow:0 1px 8px #000}
+.fg-toast.big{box-shadow:none;border-color:rgba(169,236,235,.65)}
+.fg-toast .k{color:var(--fg-accent)}
+.fg-toast .m{font:600 24px/1.15 var(--fg-serif);color:#fff}
+.fg-vignette{background:radial-gradient(ellipse at center,transparent 55%,rgba(255,40,110,.35))}.fg-down{background:rgba(10,3,16,.45)}.fg-down b{font:600 32px var(--fg-serif)}
+@media(pointer:coarse){.fg-keys{display:none!important}}
+body:has(.fg-journal:not([hidden])) .fg-bars,
+body:has(.fg-journal:not([hidden])) .fg-keys,
+body:has(.fg-journal:not([hidden])) .fg-tracker,
+body:has(.fg-journal:not([hidden])) #world-hud,
+body:has(.fg-journal:not([hidden])) #hud-settings-wrap,
+body:has(.fg-journal:not([hidden])) .sb-interact,
+body:has(.fg-journal:not([hidden])) #fg-actions,
+body:has(.fg-journal:not([hidden])) #joystick{visibility:hidden!important}
+
+
 `;
 export function injectStyles() {
   if (document.getElementById(STYLE_ID)) return;
@@ -118,5 +146,17 @@ export function makeButton(parent, { cls, label, icon, onPress, ariaLabel }) {
 
 /* Quest journal: injected without modifying the document shell. */
 const journalStyle=document.createElement('style');
-journalStyle.textContent=`.fg-journal{position:fixed;inset:0;z-index:30;background:#10091cbb;display:grid;place-items:center;pointer-events:auto;padding:16px;box-sizing:border-box}.fg-journal[hidden]{display:none!important}.fg-journal-panel{position:relative;width:min(620px,100%);max-height:85dvh;overflow:auto;padding:16px;box-sizing:border-box}.fg-journal-panel h2{font-size:16px;color:#48e8ec}.fg-journal-panel button,.fg-log{min-height:44px;color:#fff;background:#35234d;border:1px solid #9470c0;border-radius:8px;padding:8px;cursor:pointer;pointer-events:auto}.fg-journal-row{display:block;width:100%;text-align:left;margin:6px 0}.fg-journal-row:disabled{opacity:.8;cursor:default}.fg-log{align-self:flex-start;min-width:44px;position:relative;z-index:8;pointer-events:auto}.fg-tracker{pointer-events:auto}.story-busy .fg-log{visibility:hidden}`;
+journalStyle.textContent=`
+.fg-journal{position:fixed;inset:0;z-index:30;background:rgba(8,6,17,.55);backdrop-filter:blur(12px);display:grid;place-items:center;pointer-events:auto;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));box-sizing:border-box}
+.fg-journal[hidden]{display:none!important}.fg-journal-panel{width:min(100%,1000px);max-height:100%;overflow:auto;padding:clamp(16px,4vw,40px);background:rgba(13,10,24,.48);border-radius:8px;box-sizing:border-box}
+.fg-journal-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.fg-journal-head h2{font:600 40px/1 var(--fg-serif);margin:0;color:var(--fg-ink)}
+.fg-journal-panel button,.fg-log{min-height:44px;min-width:44px;color:var(--fg-ink);background:transparent;border:1px solid var(--fg-line);border-radius:6px;padding:8px 12px;cursor:pointer;pointer-events:auto;font:500 14px var(--fg-sans)}
+.fg-journal-tabs{display:flex;gap:6px;margin:20px 0;border-bottom:1px solid var(--fg-line);padding-bottom:8px}.fg-journal-tabs button{flex:1;border-color:transparent}.fg-journal-tabs button[aria-selected=true]{border-bottom-color:var(--fg-accent);color:var(--fg-accent)}
+.fg-journal-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);gap:24px}.fg-journal-row{display:block;width:100%;text-align:left;margin:0 0 6px}.fg-journal-row:hover,.fg-journal-row:focus-visible,.fg-journal-row[aria-current=true]{border-color:var(--fg-accent);background:rgba(169,236,235,.08)}.fg-journal-row small{display:block;color:#c5b9d9}.fg-journal-detail{border-left:1px solid var(--fg-line);padding-left:24px;font-size:15px;line-height:1.5}.fg-journal-detail h3{font:600 30px/1.1 var(--fg-serif);margin:0 0 12px}.fg-journal-detail li{margin:8px 0}.fg-journal-detail .done{color:#a9eceb}.fg-journal-detail .now{color:#fff}.fg-journal-detail h4{color:var(--fg-accent);font-weight:500;letter-spacing:.12em;text-transform:uppercase}
+.fg-log{align-self:flex-start;position:relative;z-index:8;font-size:12px;border-color:transparent;border-bottom-color:var(--fg-line);padding:0 10px}.fg-log:hover{color:var(--fg-accent)}.fg-tracker{pointer-events:auto}.story-busy .fg-log{visibility:hidden}
+@media(max-width:699px){
+.fg-journal-body{grid-template-columns:1fr;gap:14px}.fg-journal-detail{border-left:0;border-top:1px solid var(--fg-line);padding:16px 0 0}.fg-journal-head h2{font-size:32px}.fg-journal-tabs{margin:12px 0}.fg-journal-list{max-height:30dvh;overflow:auto;padding-bottom:4px;-webkit-mask-image:linear-gradient(#000 85%,transparent)}
+.fg-bars{width:min(120px,calc(100vw - 210px));}.fg-tracker{width:min(200px,calc(100vw - 168px));}
+}
+`;
 document.head.append(journalStyle);

@@ -9,7 +9,7 @@ import { createPostFx } from "./lowline/postfx.js";
 import "./kaizenpower.js";
 import { createEcho7 } from "./echo7.js";
 import {
-  DEFAULT_CUSTOM_LOOK, HAIR_COLOR_PRESETS, HAIRSTYLE_PRESETS, SKIN_TONE_PRESETS,
+  CUSTOM_STORAGE_KEY, DEFAULT_CUSTOM_LOOK, HAIR_COLOR_PRESETS, HAIRSTYLE_PRESETS, SKIN_TONE_PRESETS,
   createCustomFigure, applyCustomLook, loadCustomLook, saveCustomLook, randomCustomLook
 } from "./custom.js";
 import { createWorld } from "./world.js";
@@ -24,7 +24,13 @@ const toggleEditor = document.querySelector("#editor-toggle");
 const nameInput = document.querySelector("#name-input");
 const bodyElement = document.body;
 const enterButton = document.querySelector("#enter-world");
-const backButton = document.querySelector("#back-creator");
+const settingsWrap = document.querySelector("#hud-settings-wrap");
+const settingsButton = document.querySelector("#hud-settings");
+const settingsPanel = document.querySelector("#hud-settings-panel");
+const deleteCharacterBtn = document.querySelector("#delete-character");
+const deleteConfirm = document.querySelector("#delete-confirm");
+const deleteConfirmYes = document.querySelector("#delete-confirm-yes");
+const deleteConfirmNo = document.querySelector("#delete-confirm-no");
 const worldHud = document.querySelector("#world-hud");
 const worldCharacter = document.querySelector("#world-character");
 const worldHint = document.querySelector("#world-hint");
@@ -352,7 +358,7 @@ const postfx = createPostFx({ THREE, renderer, scene, camera });
 const world = createWorld({
   THREE, scene, camera, controls, renderer, toonGradient, makeMaterial, characterRoot,
   creatorObjects: [platform, floor, grid],
-  ui: { enterButton, backButton, hud: worldHud, hudHint: worldHint, joystick, joystickBase, stick: joystickStick, bottomUI, editor, quality: () => postfx.quality }
+  ui: { enterButton, settingsButton: settingsWrap, backButton: settingsButton, hud: worldHud, hudHint: worldHint, joystick, joystickBase, stick: joystickStick, bottomUI, editor, quality: () => postfx.quality }
 });
 /* Graphics chip in the world HUD: High (bloom + wet reflections + shadows) / Low (phones default). */
 const gfxChip = document.querySelector("#gfx-toggle");
@@ -413,7 +419,7 @@ function syncStoryFlags(def, state) {
 function queueResumeSpawn(def,state) { /* The quest engine reconciles the remaining scoped enemies on update. */ }
 const quests = createQuests({ scene, THREE, ui: { hud: worldHud }, onEvent: routeEvent, talkMode: "external", heightAt:(x,z)=>world.heightAt(x,z) });
 const combat = createCombat({ scene, THREE, camera, player: characterRoot, canvas, toonGradient,
-  collides: world.collides, setFacing: world.setFacing, ui: { backButton }, onEvent: routeEvent, bounds: 57,
+  collides: world.collides, setFacing: world.setFacing, ui: { backButton: settingsButton }, onEvent: routeEvent, bounds: 57,
   animator: () => (selectedCharacter === "kaizen" ? kaizenVrm : echoVrm)?.userData.vrmController });
 onQuestStart(({ title }) => {
   worldHint.textContent = "New quest: " + title;
@@ -446,13 +452,59 @@ enterButton.addEventListener("click", async () => {
     queueResumeSpawn(def, quests.getState());
   }).catch((error) => console.warn("Quest data unavailable", error));
 });
-backButton.addEventListener("click", () => {
-  world.exit();
+function setSettingsOpen(open) {
+  const on = !!open;
+  if (settingsPanel) settingsPanel.hidden = !on;
+  settingsButton?.setAttribute("aria-expanded", on ? "true" : "false");
+  if (!on && deleteConfirm) deleteConfirm.hidden = true;
+}
+function leaveWorld() {
+  if (world.isActive()) world.exit();
   combat.setActive(false);
   quests.setActive(false);
   pendingSpawn = null;
   bodyElement.classList.remove("world-mode");
-  setSelectedCharacter(selectedCharacter);
+  setSettingsOpen(false);
+}
+function wipeCharacterAndReturn() {
+  try {
+    localStorage.removeItem("fractured-grid-selected-character");
+    localStorage.removeItem("fractured-grid-quests-v2");
+    localStorage.removeItem("fractured-grid-quests-v1");
+    localStorage.removeItem("fractured-grid-story-flags");
+    localStorage.removeItem(CUSTOM_STORAGE_KEY);
+  } catch { /* Storage may be blocked. */ }
+  quests.reset();
+  world.story.flags()?.reset?.();
+  customLook = { ...DEFAULT_CUSTOM_LOOK };
+  applyCustomLook(customFigure, customLook);
+  updateControlState();
+  leaveWorld();
+  setSelectedCharacter("echo7");
+}
+settingsButton?.addEventListener("click", (event) => {
+  event.stopPropagation();
+  setSettingsOpen(settingsPanel?.hidden);
+});
+deleteCharacterBtn?.addEventListener("click", (event) => {
+  event.stopPropagation();
+  if (deleteConfirm) deleteConfirm.hidden = false;
+});
+deleteConfirmNo?.addEventListener("click", (event) => {
+  event.stopPropagation();
+  if (deleteConfirm) deleteConfirm.hidden = true;
+});
+deleteConfirmYes?.addEventListener("click", (event) => {
+  event.stopPropagation();
+  wipeCharacterAndReturn();
+});
+document.addEventListener("pointerdown", (event) => {
+  if (!settingsPanel || settingsPanel.hidden) return;
+  if (settingsWrap?.contains(event.target)) return;
+  setSettingsOpen(false);
+});
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && settingsPanel && !settingsPanel.hidden) setSettingsOpen(false);
 });
 
 const remembered = (() => {
