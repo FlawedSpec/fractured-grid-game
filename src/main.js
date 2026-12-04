@@ -442,12 +442,12 @@ enterButton.addEventListener("click", async () => {
   customFigure.visible = figure === customFigure;
   worldCharacter.textContent = characterName;
   bodyElement.classList.add("world-mode");
-  await Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph"].map(id=>quests.load("./src/quests/"+id+".json")));
+  await Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order"].map(id=>quests.load("./src/quests/"+id+".json")));
   world.enter({ figure, characterName });
   combat.setCharacter(characterName === "Kaizen" ? "kaizen" : "echo7");
   combat.setActive(true);
   quests.setActive(true);
-  Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph"].map(id=>quests.load("./src/quests/"+id+".json"))).then(([def]) => {
+  Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order"].map(id=>quests.load("./src/quests/"+id+".json"))).then(([def]) => {
     syncStoryFlags(def, quests.getState());
     queueResumeSpawn(def, quests.getState());
   }).catch((error) => console.warn("Quest data unavailable", error));

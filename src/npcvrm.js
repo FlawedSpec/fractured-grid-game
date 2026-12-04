@@ -19,6 +19,7 @@ export const NPC_BASES = {
 /* Garment spec: { color: "#hex" (target hue/sat), light: multiplier on lightness, add: lightness offset,
    sat: override saturation, keep: [[lo, hi], ...] luminance ranges left unchanged (white shirts, black lines) } */
 export const NPC_LOOKS = {
+  shelter_resident: { base: "dark", hair: "#56415e", garment: { Tops: { color: "#78516a", light: 1.2 } } },
   cipher:         { base: "saku",  hair: "#4a3a78", neck: "#ffb02e", garment: { Tops: { color: "#3b2a66", light: 1.25, keep: [[0.62, 1]] } } },
   repair_vendor:  { base: "saku",  hair: "#3a2a24", garment: { Tops: { color: "#b8742a", light: 1.45, keep: [[0.62, 1]] }, AccessoryNeck: { color: "#ffb84d", light: 1.1 } } },
   courier:        { base: "shino", hair: "#cfd8e6", garment: { Tops: { color: "#9fb4cc", light: 1.9, keep: [[0.7, 1]] }, AccessoryNeck: { color: "#d4f4ff", light: 1.4 } } },

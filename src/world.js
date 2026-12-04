@@ -1,3 +1,4 @@
+import { createInteriors } from "./interiors.js";
 import { buildLowline } from "./lowline/region.js";
 import { RADIUS, NPC_ANCHORS } from "./lowline/layout.js";
 import { createStory } from './dialogue.js';
@@ -68,6 +69,7 @@ export function createWorld({
   /* Session 15: the whole district (Lowline / Neon Plaza, radius 57) comes from lowline/region.js.
      It is built on first enter and kept; its colliders stay at the front of the shared array. */
   let region = null;
+  let interiors = null;
   const colliders = [];
   let baseColliderCount = 0;
   let heightNow = 0;
@@ -146,7 +148,9 @@ export function createWorld({
   joystick.addEventListener("lostpointercapture", releaseStick);
 
   function collides(x, z) {
-    for (const collider of colliders) {
+    /* Session 19: inside a room only the room walls block; the shared list already holds the outdoor shells (synced on build). */
+    for (const collider of interiors?.current ? interiors.colliders : colliders) {
+      if (!collider) continue;
       if (collider.r) {
         if (Math.hypot(x - collider.x, z - collider.z) < collider.r + playerRadius) return true;
       } else if (collider.c !== undefined) {
@@ -278,6 +282,10 @@ export function createWorld({
       group.add(region.root);
       colliders.unshift(...region.colliders);
       window.__region = region;
+      interiors = createInteriors({THREE,group,region,characterRoot,camera,controls,story});
+      /* interiors adds the Safehouse / Tea House outdoor shells to region.colliders after the copy above: keep the shared list in sync
+         so leaving the world (colliders.length = baseColliderCount) never leaves holes or drops the shells. */
+      for (const c of region.colliders) if (!colliders.includes(c)) colliders.push(c);
     }
     region.anchors.forEach(a=>a.visible=false);
     baseColliderCount = region.colliders.length;
@@ -331,6 +339,7 @@ export function createWorld({
   function exit() {
     if (!active) return;
     active = false;
+    interiors?.reset();
     story.exit();
     colliders.length = baseColliderCount;
     releaseRig();
@@ -378,8 +387,10 @@ export function createWorld({
 
   function update(delta, time) {
     if (!active) return;
-    region?.update(delta, time, camera);
+    if(!interiors?.current) region?.update(delta, time, camera);
     const st = story.update(delta, time);
+    interiors?.update(delta);
+    if(interiors?.transitioning) return;
     if (st.cutscene) {
       animateRig(delta, time, false, false);
       figure?.userData.vrmController?.update(delta, 0);
@@ -421,7 +432,7 @@ export function createWorld({
     } else {
       walkAmount *= Math.exp(-5 * delta);
     }
-    const hTarget = region ? region.heightAt(characterRoot.position.x, characterRoot.position.z) : 0;
+    const hTarget = interiors?.current ? 0 : region ? region.heightAt(characterRoot.position.x, characterRoot.position.z) : 0;
     heightNow += (hTarget - heightNow) * (1 - Math.exp(-14 * delta));
     if (Math.abs(hTarget - heightNow) > 1.5) heightNow = hTarget;
     characterRoot.position.y = 0.2 + heightNow;
@@ -431,9 +442,10 @@ export function createWorld({
     desiredTarget.set(characterRoot.position.x, 1.85 + heightNow, characterRoot.position.z);
     controls.target.lerp(desiredTarget, 1 - Math.exp(-5 * delta));
     cameraOffset.copy(camera.position).sub(controls.target);
-    if (cameraOffset.length() < 4) cameraOffset.set(0, 1.6, 6);
+    if (cameraOffset.length() < 4 && !interiors?.current) cameraOffset.set(0, 1.6, 6); // interiors keep a closer follow camera
     desiredCamera.copy(controls.target).add(cameraOffset);
     camera.position.lerp(desiredCamera, 1 - Math.exp(-5 * delta));
+    interiors?.clampCamera?.();
   }
   return {
     enter,
@@ -442,7 +454,7 @@ export function createWorld({
     story,
     update,
     collides: (x, z) => collides(x, z),
-    heightAt: (x, z) => region ? region.heightAt(x, z) : 0,
+    heightAt: (x, z) => interiors?.current ? 0 : region ? region.heightAt(x, z) : 0,
     get region() { return region; },
     setFacing(a) { yaw = a; characterRoot.rotation.y = a; },
     resize() {}

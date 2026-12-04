@@ -1,0 +1,50 @@
+{
+  "id": "unfinished_sentence",
+  "title": "An Unfinished Sentence",
+  "zone": "Cipher’s Safehouse",
+  "summary": "The recovered fragment suggests a second readable connection. Evidence of suppression, not a creator identity.",
+  "giver": "cipher",
+  "requires": [
+    "missing_glyph"
+  ],
+  "npcs": {},
+  "objectives": [
+    {
+      "type": "goto",
+      "x": -5,
+      "z": -24,
+      "r": 1.5,
+      "text": "Enter the Safehouse"
+    },
+    {
+      "type": "collect",
+      "item": "connection_trace",
+      "count": 3,
+      "text": "Collect three connection traces",
+      "spawn": [
+        {
+          "x": -5,
+          "z": -25
+        },
+        {
+          "x": -4,
+          "z": -27
+        },
+        {
+          "x": -6,
+          "z": -28
+        }
+      ],
+      "ordered": false
+    },
+    {
+      "type": "talk",
+      "npc": "cipher",
+      "text": "Return to Cipher"
+    }
+  ],
+  "reward": {
+    "text": "Partial syntax reference"
+  },
+  "complete": "Partial syntax reference"
+}

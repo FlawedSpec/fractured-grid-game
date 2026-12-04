@@ -1,0 +1,61 @@
+{
+  "id": "false_footprints",
+  "title": "False Footprints",
+  "zone": "Skyrail Steps",
+  "summary": "A Dominion relay trail may connect to my sister. Will you help me follow it?",
+  "giver": "kaizen",
+  "requires": [
+    "cracked_signal"
+  ],
+  "npcs": {},
+  "objectives": [
+    {
+      "type": "goto",
+      "x": 36,
+      "z": -23,
+      "r": 1.5,
+      "text": "Reach the Skyrail deck"
+    },
+    {
+      "type": "collect",
+      "item": "relay_trace",
+      "count": 3,
+      "text": "Collect relay traces",
+      "spawn": [
+        {
+          "x": 36,
+          "z": -23
+        },
+        {
+          "x": 38,
+          "z": -25
+        },
+        {
+          "x": 28,
+          "z": -12
+        }
+      ],
+      "ordered": false
+    },
+    {
+      "type": "defeat",
+      "enemy": "glitch_drone",
+      "count": 2,
+      "text": "Defeat the false-trail scouts",
+      "spawn": {
+        "x": 28,
+        "z": -12,
+        "radius": 3
+      }
+    },
+    {
+      "type": "talk",
+      "npc": "kaizen",
+      "text": "Return to Kaizen"
+    }
+  ],
+  "reward": {
+    "text": "Relay trace"
+  },
+  "complete": "Relay trace"
+}

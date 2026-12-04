@@ -143,8 +143,8 @@
       "speaker": "tea_vendor",
       "label": "Tea Vendor",
       "pos": [
-        -18.0,
-        8.0
+        -17.3,
+        17.3
       ],
       "kind": "figure",
       "tint": "#343044",
@@ -158,7 +158,8 @@
         {
           "node": "tea_vendor_idle"
         }
-      ]
+      ],
+      "room": "tea"
     },
     {
       "id": "porter",
@@ -187,8 +188,8 @@
       "speaker": "shelter_keeper",
       "label": "Shelter Keeper",
       "pos": [
-        12.0,
-        35.0
+        11.0,
+        39.6
       ],
       "kind": "figure",
       "tint": "#343044",
@@ -202,7 +203,8 @@
         {
           "node": "shelter_keeper_idle"
         }
-      ]
+      ],
+      "room": "shelter"
     }
   ],
   "speakers": {
@@ -546,7 +548,7 @@
     },
     "tea_vendor_idle": {
       "speaker": "tea_vendor",
-      "text": "Hot tea. No questions.",
+      "text": "Sit a while. The tea is warm, and the street can wait.",
       "end": true
     },
     "porter_idle": {
@@ -556,7 +558,7 @@
     },
     "shelter_keeper_idle": {
       "speaker": "shelter_keeper",
-      "text": "Room for one more.",
+      "text": "Room for one more. Keep your voice low near the bunks; the utility alcove is through here.",
       "end": true
     },
     "shelter_delivery": {

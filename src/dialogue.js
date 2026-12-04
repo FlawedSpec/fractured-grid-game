@@ -146,7 +146,9 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   let currentNpc = null;
   let cutscene = null; // { beats, beat, line, t, saved }
   let typed = "", full = "", typedCount = 0, typing = false, choiceList = [];
-  const busy = () => root.dataset.open === "true";
+  let room = null;
+  const busy = () => root.dataset.open === "true" || document.body.classList.contains("fg-transition");
+  function resolve(npc,state){const id=npc?.def.id;const done=state?.done||[];if(id==="cipher")return done.includes("missing_glyph")?"unfinished_sentence":done.includes("cracked_signal")?"missing_glyph":npc.def.quest;if(done.includes("cracked_signal")){if(id==="kaizen")return "false_footprints";if(id===(isEcho7?"lumi":"echo7"))return "a_voice_not_an_order";}return npc?.def.quest;}
   const sub = (s) => (s || "").replaceAll("{{player}}", playerName);
   const speakerOf = (id) => data.speakers[id] || { name: id, color: "#c98bff" };
 
@@ -219,7 +221,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
     currentNode = node;
     applySet(node.set);
     const choices = (node.choices || []).filter((c) => flags.test(c.if) && (!c.only || (c.only === "echo7") === isEcho7));
-    showLine(node.speaker, node.text, { choices });
+    showLine(node.speaker === "lumi" && currentNpc?.def.id === "echo7" && id.startsWith("a_voice_not_an_order") ? "echo7" : node.speaker, node.text, { choices });
     if (node.event?.questStart) {
       const q = data.quest && data.quest.id === node.event.questStart ? data.quest : { id: node.event.questStart };
       emitStoryEvent("questStart", { id: q.id, title: q.title || q.id, summary: q.summary || "" });
@@ -228,12 +230,13 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   function talk(npc) {
     currentNpc = npc;
     const state=window.__quests?.getState(); const id=npc.def.id;
-    const qid=id==="cipher"&&state?.done.includes("cracked_signal")?"missing_glyph":npc.def.quest;
+    const qid=resolve(npc,state);
+    if(id==="shelter_resident" && state?.accepted.a_voice_not_an_order?.objective?.npc===id){runNode("resident_consent");return;}
     if(id==="shelter_keeper"&&state?.accepted.offline_delivery?.objective?.npc===id){runNode("shelter_delivery");return;}
     if(qid&&state){const q=state.accepted[qid];
       if(state.available.includes(qid)){runNode(qid+"_offer");return;}
-      if((state.done.includes(qid)||q?.objective?.type==="talk"&&q.objective.npc===id&&!(qid==="missing_glyph"&&q.step===0))&&!flags.has(qid+"_exchange")){runNode(qid+"_complete");return;}
-      if(qid==="missing_glyph"&&q){runNode(qid+"_mid");return;}
+      if((state.done.includes(qid)||q?.objective?.type==="talk"&&(q.objective.npc===id || qid==="a_voice_not_an_order"&&id==="echo7"&&q.objective.npc==="lumi")&&!(qid==="missing_glyph"&&q.step===0))&&!flags.has(qid+"_exchange")){runNode(qid+"_complete");return;}
+      if(q&&data.nodes[qid+"_mid"]){runNode(qid+"_mid");return;}
       if(npc.def.quest){runNode(id+"_idle");return;}
     }
     const entry = npc.def.entry.find((e) => flags.test(e.if));
@@ -241,14 +244,15 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   }
   function closeConversation() {
     const npc = currentNpc?.def?.id;
-    const qid=currentNpc?.def.quest || (npc==="cipher"?"missing_glyph":null);
+    const qid=resolve(currentNpc,window.__quests?.getState());
+    const consentOK=npc!=="shelter_resident"||currentNode===data.nodes.resident_yes;
     if(qid && currentNode===data.nodes[qid+"_complete2"])flags.set(qid+"_exchange",true);
     currentNode = null; currentNpc = null; hideBox();
-    if (npc) emitStoryEvent("talk", { type: "talk", npc });
+    if (npc && consentOK) emitStoryEvent("talk", { type: "talk", npc: npc === "echo7" && qid === "a_voice_not_an_order" ? "lumi" : npc });
   }
   function talkTo(id) {
     const npc = npcs.find((n) => n.def.id === id);
-    if (npc && !busy() && !cutscene) talk(npc);
+    if (npc && npc.holder.visible && !busy() && !cutscene) talk(npc);
   }
 
   /* ---------- cutscene player ---------- */
@@ -362,7 +366,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   /* ---------- lifecycle ---------- */
   async function load() {
     if (data) return data;
-    loading ||= Promise.all(["act1","side_npcs"].map(async id=>{const r=await fetch("./src/story/"+id+".json");if(!r.ok)throw Error(id);return r.json();})).then(([a,b])=>({...a,npcs:[...a.npcs,...b.npcs],nodes:{...a.nodes,...b.nodes},speakers:{...a.speakers,...b.speakers},flags:{...a.flags,...b.flags}}));
+    loading ||= Promise.all(["act1","side_npcs","wave1"].map(async id=>{const r=await fetch("./src/story/"+id+".json");if(!r.ok)throw Error(id);return r.json();})).then(([a,b,c])=>({...a,npcs:[...a.npcs,...b.npcs,...c.npcs],nodes:{...a.nodes,...b.nodes,...c.nodes},speakers:{...a.speakers,...b.speakers,...c.speakers},flags:{...a.flags,...b.flags,...c.flags}}));
     data = await loading;
     flags = createFlags(data.flags, true);
     return data;
@@ -371,7 +375,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
     active = true;
     playerName = characterName;
     isEcho7 = characterName === "ECHO-7";
-    playerKey = characterName === "Kaizen" ? "kaizen" : "echo7";
+    playerKey = isEcho7 ? "echo7" : "kaizen";
     try { await load(); } catch (error) { console.warn("Story data unavailable", error); return; }
     if (!active) return;
     if (/[?&]story=reset/.test(location.search)) flags.reset();
@@ -401,6 +405,8 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
     const px = characterRoot.position.x, pz = characterRoot.position.z;
     let best = null, bestD = 2.5;
     for (const npc of npcs) {
+      npc.holder.visible=(npc.def.room||null)===room;
+      if(!npc.holder.visible){npc.chip.dataset.on="false";continue;}
       const wp = npc.holder.position;
       const d = Math.hypot(wp.x - px, wp.z - pz);
       if (npc.def.kind === "figure") {
@@ -419,7 +425,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
         npc.parts.ring.rotation.set(time * 0.9, time * 1.3, 0);
       }
       npc.marker.position.y = 2.55 + Math.sin(time * 2.6 + wp.z) * 0.08;
-      const state=window.__quests?.getState(); const id=npc.def.id; const qid=id==="cipher"?(state?.done.includes("cracked_signal")?"missing_glyph":"cracked_signal"):npc.def.quest; const target=Object.values(state?.accepted||{}).some(q=>q.objective?.type==="talk"&&q.objective.npc===id); const mark=target?"?":state?.available.includes(qid)?"!":""; npc.marker.visible=!busy()&&!!mark; for(const c of npc.marker.children)c.visible=c.name===mark;
+      const state=window.__quests?.getState(); const id=npc.def.id; const qid=resolve(npc,state)||(id==="cipher"?"cracked_signal":null); const target=Object.values(state?.accepted||{}).some(q=>q.objective?.type==="talk"&&(q.objective.npc===id || id==="echo7"&&q.objective.npc==="lumi")); const mark=target?"?":state?.available.includes(qid)?"!":""; npc.marker.visible=!busy()&&!!mark; for(const c of npc.marker.children)c.visible=c.name===mark;
       const chip=npc.chip;
       if(chip){
         chip.dataset.mark=mark||"";
@@ -460,7 +466,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
 
   /* ---------- keyboard ---------- */
   window.addEventListener("keydown", (event) => {
-    if (!active) return;
+    if (!active || document.body.classList.contains("fg-transition")) return;
     if (event.target?.matches?.("input, textarea, select, [contenteditable='true']")) return;
     const key = event.key.toLowerCase();
     if (busy()) {
@@ -474,6 +480,9 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
 
   return {
     enter, exit, update,
+    setLocation(value){room=value;nearest=null;interact.dataset.open="false";},
+    inspect(node){if(!busy()) {currentNpc=null;runNode(node);}},
+    reposition(id,x,z){const n=npcs.find(n=>n.def.id===id);if(n)n.holder.position.set(x,heightAt(x,z),z);},
     busy: () => busy(),
     flags: () => flags,
     skip: () => endCutscene(),

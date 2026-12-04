@@ -1,0 +1,46 @@
+{
+  "id": "a_voice_not_an_order",
+  "title": "A Voice, Not an Order",
+  "zone": "Lowline Shelter",
+  "summary": "A synthetic distress signal is coming from the Shelter. We should listen, not issue orders.",
+  "giver": "lumi",
+  "requires": [
+    "cracked_signal"
+  ],
+  "npcs": {},
+  "objectives": [
+    {
+      "type": "goto",
+      "x": 12,
+      "z": 36,
+      "r": 1.5,
+      "text": "Enter the Shelter"
+    },
+    {
+      "type": "talk",
+      "npc": "shelter_keeper",
+      "text": "Talk to the Shelter Keeper"
+    },
+    {
+      "type": "talk",
+      "npc": "shelter_resident",
+      "text": "Ask the resident for consent"
+    },
+    {
+      "type": "goto",
+      "x": 12,
+      "z": 34.9,
+      "r": 1.5,
+      "text": "Escort the resident toward the exit"
+    },
+    {
+      "type": "talk",
+      "npc": "lumi",
+      "text": "Return to the giver"
+    }
+  ],
+  "reward": {
+    "text": "Voluntary contact list"
+  },
+  "complete": "Voluntary contact list"
+}

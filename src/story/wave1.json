@@ -1,0 +1,236 @@
+{
+  "npcs": [
+    {
+      "id": "shelter_resident",
+      "speaker": "shelter_resident",
+      "label": "Shelter Resident",
+      "pos": [
+        13.0,
+        39.8
+      ],
+      "room": "shelter",
+      "kind": "figure",
+      "tint": "#514560",
+      "accent": "#e9ba9a",
+      "entry": [
+        {
+          "node": "resident_idle"
+        }
+      ],
+      "lines": []
+    }
+  ],
+  "speakers": {
+    "shelter_resident": {
+      "name": "Shelter Resident",
+      "color": "#e9ba9a"
+    }
+  },
+  "nodes": {
+    "resident_idle": {
+      "speaker": "shelter_resident",
+      "text": "I prefer to decide who hears my signal.",
+      "end": true
+    },
+    "resident_consent": {
+      "speaker": "shelter_resident",
+      "text": "Will you ask before sharing my signal?",
+      "choices": [
+        {
+          "text": "May I share it with willing contacts?",
+          "next": "resident_yes"
+        },
+        {
+          "text": "You must share it.",
+          "next": "resident_no"
+        }
+      ]
+    },
+    "resident_yes": {
+      "speaker": "shelter_resident",
+      "text": "Yes. I choose to make contact.",
+      "end": true
+    },
+    "resident_no": {
+      "speaker": "shelter_resident",
+      "text": "No. Ask me again when you are ready to listen.",
+      "next": "resident_consent"
+    },
+    "shelter_inspect": {
+      "speaker": "narrator",
+      "text": "The lantern marks a quiet place to rest.",
+      "end": true
+    },
+    "safehouse_inspect": {
+      "speaker": "narrator",
+      "text": "The rune terminal holds incomplete connections, not an identity.",
+      "end": true
+    },
+    "tea_inspect": {
+      "speaker": "narrator",
+      "text": "Warm cups sit beside the counter.",
+      "end": true
+    },
+    "unfinished_sentence_offer": {
+      "speaker": "cipher",
+      "text": "The recovered fragment suggests a second readable connection. Evidence of suppression, not a creator identity.",
+      "next": "unfinished_sentence_choice"
+    },
+    "unfinished_sentence_choice": {
+      "speaker": "player",
+      "text": "What should we do?",
+      "choices": [
+        {
+          "text": "I will help.",
+          "next": "unfinished_sentence_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "unfinished_sentence_decline"
+        }
+      ]
+    },
+    "unfinished_sentence_accept": {
+      "speaker": "player",
+      "text": "I will help.",
+      "end": true,
+      "set": {
+        "quest_unfinished_sentence_started": true
+      },
+      "event": {
+        "questStart": "unfinished_sentence"
+      }
+    },
+    "unfinished_sentence_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "unfinished_sentence_mid": {
+      "speaker": "cipher",
+      "text": "Look for the connection traces inside the Safehouse.",
+      "end": true
+    },
+    "unfinished_sentence_complete": {
+      "speaker": "cipher",
+      "text": "A partial syntax reference. The record remains incomplete.",
+      "next": "unfinished_sentence_complete2"
+    },
+    "unfinished_sentence_complete2": {
+      "speaker": "player",
+      "text": "We can keep looking.",
+      "end": true
+    },
+    "false_footprints_offer": {
+      "speaker": "kaizen",
+      "text": "A Dominion relay trail may connect to my sister. Will you help me follow it?",
+      "next": "false_footprints_choice"
+    },
+    "false_footprints_choice": {
+      "speaker": "player",
+      "text": "What should we do?",
+      "choices": [
+        {
+          "text": "I will help.",
+          "next": "false_footprints_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "false_footprints_decline"
+        }
+      ]
+    },
+    "false_footprints_accept": {
+      "speaker": "player",
+      "text": "I will help.",
+      "end": true,
+      "set": {
+        "quest_false_footprints_started": true
+      },
+      "event": {
+        "questStart": "false_footprints"
+      }
+    },
+    "false_footprints_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "false_footprints_mid": {
+      "speaker": "kaizen",
+      "text": "Use the Skyrail stairs and check the ground relay too.",
+      "end": true
+    },
+    "false_footprints_complete": {
+      "speaker": "kaizen",
+      "text": "A false trail, but the relay trace is worth keeping.",
+      "next": "false_footprints_complete2"
+    },
+    "false_footprints_complete2": {
+      "speaker": "player",
+      "text": "We can keep looking.",
+      "end": true
+    },
+    "a_voice_not_an_order_offer": {
+      "speaker": "lumi",
+      "text": "A synthetic distress signal is coming from the Shelter. We should listen, not issue orders.",
+      "next": "a_voice_not_an_order_choice"
+    },
+    "a_voice_not_an_order_choice": {
+      "speaker": "player",
+      "text": "What should we do?",
+      "choices": [
+        {
+          "text": "I will help.",
+          "next": "a_voice_not_an_order_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "a_voice_not_an_order_decline"
+        }
+      ]
+    },
+    "a_voice_not_an_order_accept": {
+      "speaker": "player",
+      "text": "I will help.",
+      "end": true,
+      "set": {
+        "quest_a_voice_not_an_order_started": true
+      },
+      "event": {
+        "questStart": "a_voice_not_an_order"
+      }
+    },
+    "a_voice_not_an_order_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "a_voice_not_an_order_mid": {
+      "speaker": "lumi",
+      "text": "Ask the resident what they want. Lumi can help filter the signal.",
+      "end": true
+    },
+    "a_voice_not_an_order_complete": {
+      "speaker": "lumi",
+      "text": "A voluntary contact list. Their choice matters.",
+      "next": "a_voice_not_an_order_complete2"
+    },
+    "a_voice_not_an_order_complete2": {
+      "speaker": "player",
+      "text": "We can keep looking.",
+      "end": true
+    }
+  },
+  "flags": {
+    "quest_unfinished_sentence_started": false,
+    "unfinished_sentence_complete": false,
+    "unfinished_sentence_exchange": false,
+    "quest_false_footprints_started": false,
+    "false_footprints_complete": false,
+    "false_footprints_exchange": false,
+    "quest_a_voice_not_an_order_started": false,
+    "a_voice_not_an_order_complete": false,
+    "a_voice_not_an_order_exchange": false
+  }
+}

@@ -59,7 +59,7 @@ export function createQuests({
     const detail = el("article", "fg-journal-detail");
     body.append(list, detail); panel.append(head, tabs, body);
     const eligible = [...defs.values()].filter(d => save.done.includes(d.id) || accepted.has(d.id) || available().includes(d.id));
-    const category = d => save.done.includes(d.id) ? "Completed" : ["cracked_signal", "missing_glyph"].includes(d.id) ? "Main" : "Side";
+    const category = d => save.done.includes(d.id) ? "Completed" : ["cracked_signal", "missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order"].includes(d.id) ? "Main" : "Side";
     function showDetail(d){
       detail.replaceChildren();
       if(!d){ detail.append(el("p", "", "No quests in this section.")); return; }
