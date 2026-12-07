@@ -50,3 +50,9 @@ export function heightAt(x, z) {
 
 /* Placeholder anchors from design/npcs.json (positions only; side quests are wired next session). */
 export const NPC_ANCHORS = [{"id": "lumi", "name": "Lumi", "role": "Companion / entrance guide", "pos": {"x": 2.6, "z": 3.1}}, {"id": "kaizen", "name": "Kaizen", "role": "Main story / optional ally", "pos": {"x": -3, "z": -6}}, {"id": "cipher", "name": "Cipher", "role": "Main story scholar", "pos": {"x": 0, "z": -12}}, {"id": "kage", "name": "Kage", "role": "Independent cyber wolf", "pos": {"x": -5, "z": -6}}, {"id": "scribe", "name": "Scribe", "role": "Cyber owl / scholar companion", "pos": {"x": 1, "z": -12}}, {"id": "repair_vendor", "name": "Repair Vendor", "role": "Side quest giver / repair stall", "pos": {"x": -25, "z": 5}}, {"id": "courier", "name": "Courier", "role": "Side quest giver / dispatch", "pos": {"x": 8, "z": 17}}, {"id": "wall_keeper", "name": "Wall Keeper", "role": "Side quest giver / memorial caretaker", "pos": {"x": -12, "z": -18}}, {"id": "roof_runner", "name": "Roof Runner", "role": "Side quest giver / route practice", "pos": {"x": 28, "z": -12}}, {"id": "watcher", "name": "Night Watch", "role": "Side quest giver / local defense", "pos": {"x": -32, "z": -20}}, {"id": "signal_tinker", "name": "Signal Tinker", "role": "Side quest giver / signal puzzle", "pos": {"x": 22, "z": 22}}, {"id": "tea_vendor", "name": "Tea Vendor", "role": "Ambient stall", "pos": {"x": -18, "z": 8}}, {"id": "porter", "name": "Porter", "role": "Ambient worker", "pos": {"x": -22, "z": 12}}, {"id": "shelter_keeper", "name": "Shelter Keeper", "role": "Ambient refuge contact", "pos": {"x": 12, "z": 35}}];
+
+export function locationName(x,z){
+  let name="Neon Plaza", best=Infinity;
+  for(const l of Object.values(LANDMARKS)){const d=Math.hypot(x-l.x,z-l.z);if(d<=l.r&&d<best){best=d;name=l.name;}}
+  return name;
+}

@@ -1,9 +1,22 @@
-/* Authored court furniture; keep the central walking lanes open. */
+/* Distinct court silhouettes; solid props sit outside the authored paths. */
+import { art } from '../interior_art.js';
 export function buildDistricts(T,root,colliders){
- const mats=new Map();
- function box(x,y,z,w,h,d,c,solid=false,glow=false){const key=c+glow;if(!mats.has(key))mats.set(key,new T.MeshToonMaterial({color:c,emissive:glow?c:0,emissiveIntensity:glow?.25:0}));const m=new T.Mesh(new T.BoxGeometry(w,h,d),mats.get(key));m.position.set(x,y,z);root.add(m);if(solid)colliders.push({x,z,hx:w/2,hz:d/2,t:'district'});}
- for(const [x,z] of [[60,-4],[30,54]]){box(x,-.025,z,12,.06,10,'#40394d');for(const dx of [-5,5]){box(x+dx,1.3,z,.16,2.6,.16,'#534357',true);box(x+dx,2.6,z,.42,.5,.42,'#ffbd80',false,true);box(x+dx,.4,z+2,1,.8,1,'#69516a',true);box(x+dx,.85,z+2,.75,.12,.7,'#83c4c8',false,true);}}
- for(const x of [55,65]){box(x,.2,-1,2,.4,2,'#63516d',true);box(x,.55,-1,1.5,.3,1.5,'#89728c');}
- for(const x of [25,35]){box(x,1.4,57,.18,2.8,.18,'#69516a',true);box(x,2.85,57,2,.15,3,'#54435e');}
- box(64,1,3,.2,2,2,'#73536e',true);box(64,2.1,3,.3,.15,2,'#e8b079',false,true);
+ const {box:B,cyl:C,sign:S,lamp:L,finish}=art(T,root,colliders);
+ const stone='#40394d',metal='#62566f',dark='#302b40',teal='#79c6be',blue='#8bb9d8';
+ B(60,-.025,-4,12,.06,10,stone);B(30,-.025,54,12,.06,10,stone);
+ for(const x of [55,65]){
+   B(x,.025,-4,.09,.035,9,teal,false,true);
+   for(const z of [-7.3,1.2]){B(x,.22,z,1.35,.44,1.35,metal,true);C(x,.55,z,.48,.22,dark);C(x,.8,z,.28,.3,metal);C(x,1.02,z,.48,.14,teal,true);}
+   B(x,1.4,-2,.18,2.8,.18,metal,true);B(x,2.8,-2,.28,.18,5,metal);for(const z of [-4,-2,0])L(x,z,2.42,teal);
+ }
+ for(let z=-7;z<=1;z+=1)B(60,.012,z,2.2,.015,.035,metal);
+ B(64,1,3,.25,2,1.4,metal,true);S(64,1.65,3.74,1.3,.48,'SIGNAL YARD',teal,1);
+ for(const x of [25,35]){
+   B(x,.035,55,.85,.07,7,metal);B(x+(x===25?.5:-.5),.045,55,.08,.025,7,blue,false,true);
+   B(x,.48,55,.65,.18,2,metal,true);B(x+(x===25?-.3:.3),.78,55,.12,.5,2,dark);for(const z of [54.3,55.7])B(x,.22,z,.5,.44,.12,dark);
+   B(x,1.45,57.8,.18,2.9,.18,metal,true);B(x,2.85,57.8,1.6,.18,1.8,metal);L(x,57.8,2.48,blue);
+ }
+ for(let x=26;x<=34;x+=1)B(x,.014,58.2,.65,.018,.12,blue);
+ B(35,1.1,51,.4,2.2,.8,dark,true);S(35,1.65,51.43,1.1,.5,'TRANSIT',blue,1);
+ finish();
 }

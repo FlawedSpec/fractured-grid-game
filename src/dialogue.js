@@ -318,7 +318,23 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.012, 6, 28), new THREE.MeshBasicMaterial({ color: def.tint }));
         ring.position.y = 1.5; holder.add(ring); parts.ring = ring;
       } else if(def.kind==='owl'){
-        const owl=new THREE.Group();holder.add(owl);const body=outlined(new THREE.SphereGeometry(.22,10,8),toon('#52445e'),owl);body.scale.set(.8,1.2,.8);body.position.y=.65;for(const dx of [-.09,.09]){const eye=outlined(new THREE.SphereGeometry(.055,8,6),toon('#efc17c'),owl);eye.position.set(dx,.75,.17);}parts.fig=owl;
+        const owl=new THREE.Group();holder.add(owl);
+        const plumage=toon('#82728f',{emissive:'#665578',emissiveIntensity:.18});
+        const pale=toon('#c0a9b6',{emissive:'#a28a9d',emissiveIntensity:.12});
+        function feather(r,x,y,z,sx,sy,sz,mat=plumage){const m=outlined(new THREE.SphereGeometry(r,12,9),mat,owl);m.position.set(x,y,z);m.scale.set(sx,sy,sz);return m;}
+        feather(.34,0,.65,0,.9,1.15,.85);
+        feather(.27,0,.99,.04,1.15,.88,.95);
+        feather(.23,0,.65,.22,.9,1.1,.4,pale);
+        for(const dx of [-1,1]){
+          feather(.19,dx*.27,.65,-.015,.55,1.5,.85).rotation.z=dx*.2;
+          feather(.12,dx*.2,1.2,0,.55,1.5,.6).rotation.z=-dx*.3;
+          feather(.135,dx*.135,1,.245,1,1,.35,pale);
+          feather(.085,dx*.135,1,.29,1,1,.6,toon('#efc17c',{emissive:'#efc17c',emissiveIntensity:.25}));
+          feather(.038,dx*.135,1,.337,1,1,.5,toon('#241b30'));
+          feather(.018,dx*.135-.012,1.025,.357,1,1,.5,toon('#fff0d5'));
+        }
+        const beak=outlined(new THREE.ConeGeometry(.075,.15,5),toon('#c68d5e'),owl);beak.position.set(0,.91,.31);beak.rotation.x=Math.PI;
+        parts.fig=owl;
       } else {
         const built = buildToonFigure(THREE, def, toonGradient); holder.add(built.g); parts = built.tags; parts.fig = built.g;
         if (def.id === "kaizen") { // Kage waits at her side: small placeholder wolf

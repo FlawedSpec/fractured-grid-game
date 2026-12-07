@@ -1,3 +1,5 @@
+import { dressRoom, dressFacade } from './interior_art.js';
+import { locationName } from './lowline/layout.js';
 /* Authored room swaps; all coordinates remain in district space. */
 export function createInteriors({THREE,group,region,characterRoot,camera,controls,story}) {
   const shell=new THREE.Group(); group.add(shell);
@@ -13,16 +15,11 @@ export function createInteriors({THREE,group,region,characterRoot,camera,control
     const wall=(a,b,ww,dd)=>{box(root,a,1.25,b,ww,2.5,dd,'#30233e');walls.push({x:a,z:b,hx:ww/2,hz:dd/2});};
     box(root,x,-.12,center,w,.24,d,'#47374f');
     wall(x-w/2,center,.22,d);wall(x+w/2,center,.22,d);wall(x,center-d/2,w,.22);wall(x,center+d/2,w,.22);
-    const door=(parent,zz)=>{box(parent,x,1.15,zz,1.5,2.3,.12,'#8f65c7',true);box(parent,x,2.4,zz,1.9,.14,.22,'#ffce8a',true);};
+    const door=(parent,zz)=>{box(parent,x,1.15,zz,1.5,2.3,.12,'#65536f',false);box(parent,x,2.4,zz,1.9,.14,.22,'#ffce8a',true);};
     door(root,z-dir*.15);
-    if(id!=='shelter'){box(shell,x,1.6,center,w,3.2,d,'#41334f');for(const dx of [-2,2]){box(shell,x+dx,1.65,z+dir*.06,1.25,1.15,.12,'#c19a72',true);box(shell,x+dx,1.65,z+dir*.14,.08,1.2,.12,'#49354e');box(shell,x+dx,1.65,z+dir*.14,1.3,.08,.12,'#49354e');}box(shell,x,2.75,z+dir*.32,w,.18,.8,'#70516e');door(shell,z+dir*.08);region.colliders.push({x,z:center,hx:w/2,hz:d/2,t:id});}
-    const light=new THREE.HemisphereLight('#ffe0c4','#554080',.85);root.add(light);
-    for(const dx of [-1.8,1.8]){const lamp=new THREE.PointLight('#ffc18a',.3,7,2);lamp.position.set(x+dx*.55,2.3,center);root.add(lamp);box(root,x+dx*.55,2.3,center,.22,.32,.22,'#c99a6e',false);}
-    const furniture=(a,b,ww,dd)=>{box(root,a,.42,b,ww,.84,dd,'#78516a');walls.push({x:a,z:b,hx:ww/2,hz:dd/2});};
-    for(const dx of [-2.35,2.35]){furniture(x+dx,center+dir*1.1,.65,1.4);box(root,x+dx,.9,center+dir*1.1,.62,.12,1.35,'#b28a87');for(let i=0;i<3;i++){box(root,x+dx,1.1+i*.23,center+dir*1.1,.5,.12,.24,'#a57c69');}box(root,x+dx,1.55,center-dir*1.2,.55,.12,1.4,'#87647b');for(let i=0;i<3;i++)box(root,x+dx,1.72,center-dir*1.7+i*.45,.22,.25,.22,'#bc957a');}
-    box(root,x,.015,center,2.2,.03,2.4,'#694b82');
-    if(id==='shelter'||id==='relay'||id==='transit')wall(x-w/2+.6,center+dir*.3,1.2,.15);
-    const prop={x:x,z:id==='safehouse'?center:center-dir*(d/2-.65),node:id+'_inspect'};box(root,prop.x,.55,prop.z,1,.95,.65,'#a66cc5',true);walls.push({x:prop.x,z:prop.z,hx:.5,hz:.325});
+    if(id!=='shelter')dressFacade(THREE,shell,region.colliders,id,x,z,dir,w,d);
+    root.add(new THREE.HemisphereLight('#ffe0c4','#554080',.85));
+    const prop=dressRoom(THREE,root,walls,id,x,z,dir,w,d);
     rooms[id]={id,label,x,z,dir,d,w,root,walls,prop};
   }
   build('shelter','Shelter',12,34.5,-1,6,7);
@@ -32,11 +29,11 @@ export function createInteriors({THREE,group,region,characterRoot,camera,control
   build('transit','Transit Annex',30,50,1,6,8);
   /* Hide the door prompt while the journal or the settings panel is open. */
   function uiBlocked(){const j=document.querySelector('.fg-journal');if(j&&!j.hidden)return true;const sp=document.querySelector('#hud-settings-panel');return !!sp&&!sp.hidden;}
-  function label(){const el=document.querySelector('#world-hud strong');if(el)el.textContent=(current?(current.id==='safehouse'?'Cipher’s Safehouse':current.label):'Neon Plaza')+' · Fractured Grid';}
+  function label(){const el=document.querySelector('#world-hud strong');if(el){const name=(current?(current.id==='safehouse'?'Cipher’s Safehouse':current.label):locationName(characterRoot.position.x,characterRoot.position.z))+' · Fractured Grid';if(el.textContent!==name)el.textContent=name;}}
   function swap(room){const old=current;current=room;region.root.visible=!room;shell.visible=!room;for(const r of Object.values(rooms))r.root.visible=r===room;story.setLocation(room?.id||null);label();const r=room||old;if(!r)return;/* Session 19 fix: spawn a little deeper inside; follow camera sits between the player and the door, looking into the room. */
     const inside=2.4; /* ~2.4 m inside the door: still within the "Enter the Shelter/Safehouse" goto radii (1.5) */
     const z=room?r.z-r.dir*inside:r.z+r.dir*1.3;
-    characterRoot.position.set(r.x,.2,z);
+    characterRoot.position.set(r.x,.2,z);label();
     if(room)characterRoot.rotation.y=Math.atan2(0,-r.dir);
     controls.target.set(r.x,room?1.5:1.6,z);
     if(room)camera.position.set(r.x,3.05,r.z-r.dir*0.55);
@@ -45,7 +42,7 @@ export function createInteriors({THREE,group,region,characterRoot,camera,control
   function trigger(){if(!candidate||pending||story.busy()||uiBlocked())return;if(candidate.node){story.inspect(candidate.node);button.hidden=true;return;}pending={room:current?null:candidate};elapsed=0;button.hidden=true;fade.hidden=false;fade.style.opacity='0';document.body.classList.add('fg-transition','story-busy');}
   button.onclick=trigger;window.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='e'&&!e.repeat&&!e.target?.matches?.('input,textarea,select'))trigger();});
   function update(dt){if(pending){elapsed+=dt;fade.style.opacity=String(Math.min(1,elapsed/.22,(.44-elapsed)/.22));if(elapsed>=.22&&!pending.swapped){swap(pending.room);pending.swapped=true;}if(elapsed>=.44){pending=null;fade.hidden=true;document.body.classList.remove('fg-transition','story-busy');}return;}
-    candidate=null;const p=characterRoot.position;const near=(x,z,r)=>Math.hypot(p.x-x,p.z-z)<r;
+    label();candidate=null;const p=characterRoot.position;const near=(x,z,r)=>Math.hypot(p.x-x,p.z-z)<r;
     if(!story.busy()&&document.querySelector('.sb-interact')?.dataset.open!=='true'&&!uiBlocked()){
       if(current){if(near(current.x,current.z,2))candidate=current;else if(near(current.prop.x,current.prop.z,1.8))candidate=current.prop;}
       else for(const r of Object.values(rooms))if(near(r.x,r.z,2.1))candidate=r;
