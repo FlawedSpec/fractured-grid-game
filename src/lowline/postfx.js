@@ -16,8 +16,14 @@ export function pickQuality() {
   return coarse || small ? "low" : "high";
 }
 
+const AUTOQ = new URLSearchParams(location.search).get("autoq") !== "0";
+const coarsePointer = matchMedia("(pointer: coarse)").matches;
+
 export function createPostFx({ THREE, renderer, scene, camera }) {
   let quality = pickQuality();
+  /* Session 21 perf fix: auto quality step-down (high -> low -> minimal) when the median frame time stays above ~45 ms (< ~22 fps). */
+  let minimal = false;
+  const fts = [], AQ = { last: 0, since: 0, bad: 0, frames: 0 };
   const size = new THREE.Vector2();
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
   const renderPass = new RenderPass(scene, camera);
@@ -60,7 +66,8 @@ export function createPostFx({ THREE, renderer, scene, camera }) {
   }
   function apply() {
     const high = quality === "high";
-    renderer.setPixelRatio(high ? Math.min(devicePixelRatio || 1, 1.75) : 1);
+    renderer.setPixelRatio(minimal ? 0.75 : high ? Math.min(devicePixelRatio || 1, coarsePointer ? 1.5 : 1.75) : 1);
+    bloom.enabled = !minimal;
     renderer.getSize(size);
     const pr = renderer.getPixelRatio();
     composer.setPixelRatio(pr); composer.setSize(size.x, size.y);
@@ -78,10 +85,35 @@ export function createPostFx({ THREE, renderer, scene, camera }) {
     setQuality(q) { quality = q; try { localStorage.setItem("fg-quality", q); } catch {} apply(); },
     resize() { apply(); },
     render() {
-      if (reflect.enabled) renderReflection();
+      /* Session 21 perf: the half-res wet-ground reflection (a whole extra scene pass, ~40% of draw calls on High) is refreshed every other frame. */
+      if (reflect.enabled && (reflect.skip = !reflect.skip)) renderReflection();
       composer.render();
     },
-    onChange: null
+    onChange: null,
+    get minimal() { return minimal; },
+    /* Compile (link) shader programs for everything currently visible against the composer's own render target, so the keys match the real frame. */
+    precompile() {
+      const prev = renderer.getRenderTarget();
+      renderer.setRenderTarget(composer.readBuffer);
+      try { return renderer.compileAsync(scene, camera); } finally { renderer.setRenderTarget(prev); }
+    },
+    /* Call once per rendered world frame. */
+    autoTune(now) {
+      if (!AUTOQ || document.hidden) { AQ.last = 0; return; }
+      const dt = AQ.last ? now - AQ.last : 0; AQ.last = now;
+      if (!AQ.since) { AQ.since = now; AQ.tick = now; }
+      if (dt <= 0 || dt > 1500 || now - AQ.since < 6000) return; /* ignore the first 6 s (startup compile) and tab-switch gaps */
+      fts.push(dt); if (fts.length > 120) fts.shift();
+      if (now - AQ.tick < 1000 || fts.length < 20) return; /* evaluate once per second */
+      AQ.tick = now;
+      const med = [...fts].sort((a, b) => a - b)[fts.length >> 1];
+      AQ.bad = med > 25 ? AQ.bad + 1 : 0; /* median frame > 25 ms = under ~40 fps */
+      if (AQ.bad >= 3) { /* ... for 3 seconds in a row */
+        AQ.bad = 0; fts.length = 0; AQ.since = now - 3000; AQ.tick = now;
+        if (quality === "high") { quality = "low"; try { localStorage.setItem("fg-quality", "low"); } catch {} apply(); console.info("[fg] auto quality: high -> low (no shadows / reflection, half-res bloom)"); }
+        else if (!minimal) { minimal = true; apply(); console.info("[fg] auto quality: low -> minimal (no bloom, 0.75x pixels)"); }
+      }
+    }
   };
   apply();
   return api;

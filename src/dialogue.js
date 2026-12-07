@@ -415,7 +415,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   function ease(x) { return x * x * (3 - 2 * x); }
   function update(delta, time) {
     if (!active || !data) return { frozen: false, cutscene: false };
-    npcVrm.update(Math.min(delta, 0.1));
+    npcVrm.update(Math.min(delta, 0.1), characterRoot.position, camera);
     if (typing) {
       typedCount = Math.min(full.length, typedCount + Math.max(1, Math.round(delta * 55)));
       el.text.textContent = full.slice(0, typedCount);

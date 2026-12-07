@@ -3,6 +3,22 @@ import { locationName } from './lowline/layout.js';
 /* Authored room swaps; all coordinates remain in district space. */
 export function createInteriors({THREE,group,region,characterRoot,camera,controls,story}) {
   const shell=new THREE.Group(); group.add(shell);
+  /* Session 21 perf fix: the scene's light set is now CONSTANT. three.js recompiles every lit material whenever the number of visible lights changes,
+     and hiding region.root (9 point lights + moon + warm key) inside rooms did exactly that on every enter/exit (+34 shader programs on first entry = multi-second freeze).
+     So: move the region lights to an always-visible rig, add a fixed pool of room lights (1 hemisphere + 2 point), and just change intensities. */
+  const rig=new THREE.Group(); rig.name='Light rig'; group.add(rig);
+  const regionLights=[]; region.root.traverse(o=>{if(o.isLight)regionLights.push(o);});
+  for(const l of regionLights)rig.add(l);
+  const savedI=new Map(); let regionDimmed=false;
+  const roomHemi=new THREE.HemisphereLight('#ffe0c4','#554080',0); rig.add(roomHemi);
+  const roomPts=[0,1].map(()=>{const l=new THREE.PointLight('#ffffff',0,7,2);rig.add(l);return l;});
+  function setRoomLights(room){
+    if(room&&!regionDimmed){for(const l of regionLights){savedI.set(l,l.intensity);l.intensity=0;}regionDimmed=true;}
+    else if(!room&&regionDimmed){for(const l of regionLights)l.intensity=savedI.get(l)??l.intensity;regionDimmed=false;}
+    const sp=room?.prop?.lightSpec;
+    roomHemi.intensity=room?0.85:0;
+    roomPts.forEach((l,i)=>{if(sp){l.color.set(sp.color);l.position.set(...sp.pts[i]);l.intensity=.3;}else l.intensity=0;});
+  }
   const rooms={}; let current=null, pending=null, elapsed=0, candidate=null;
   const button=document.createElement('button'); button.id='fg-enter'; button.hidden=true;
   const fade=document.createElement('div'); fade.id='fg-room-fade'; fade.hidden=true;
@@ -18,7 +34,6 @@ export function createInteriors({THREE,group,region,characterRoot,camera,control
     const door=(parent,zz)=>{box(parent,x,1.15,zz,1.5,2.3,.12,'#65536f',false);box(parent,x,2.4,zz,1.9,.14,.22,'#ffce8a',true);};
     door(root,z-dir*.15);
     if(id!=='shelter')dressFacade(THREE,shell,region.colliders,id,x,z,dir,w,d);
-    root.add(new THREE.HemisphereLight('#ffe0c4','#554080',.85));
     const prop=dressRoom(THREE,root,walls,id,x,z,dir,w,d);
     rooms[id]={id,label,x,z,dir,d,w,root,walls,prop};
   }
@@ -30,7 +45,7 @@ export function createInteriors({THREE,group,region,characterRoot,camera,control
   /* Hide the door prompt while the journal or the settings panel is open. */
   function uiBlocked(){const j=document.querySelector('.fg-journal');if(j&&!j.hidden)return true;const sp=document.querySelector('#hud-settings-panel');return !!sp&&!sp.hidden;}
   function label(){const el=document.querySelector('#world-hud strong');if(el){const name=(current?(current.id==='safehouse'?'Cipher’s Safehouse':current.label):locationName(characterRoot.position.x,characterRoot.position.z))+' · Fractured Grid';if(el.textContent!==name)el.textContent=name;}}
-  function swap(room){const old=current;current=room;region.root.visible=!room;shell.visible=!room;for(const r of Object.values(rooms))r.root.visible=r===room;story.setLocation(room?.id||null);label();const r=room||old;if(!r)return;/* Session 19 fix: spawn a little deeper inside; follow camera sits between the player and the door, looking into the room. */
+  function swap(room){const old=current;current=room;region.root.visible=!room;shell.visible=!room;setRoomLights(room);for(const r of Object.values(rooms))r.root.visible=r===room;story.setLocation(room?.id||null);label();const r=room||old;if(!r)return;/* Session 19 fix: spawn a little deeper inside; follow camera sits between the player and the door, looking into the room. */
     const inside=2.4; /* ~2.4 m inside the door: still within the "Enter the Shelter/Safehouse" goto radii (1.5) */
     const z=room?r.z-r.dir*inside:r.z+r.dir*1.3;
     characterRoot.position.set(r.x,.2,z);label();
@@ -48,10 +63,13 @@ export function createInteriors({THREE,group,region,characterRoot,camera,control
       else for(const r of Object.values(rooms))if(near(r.x,r.z,2.1))candidate=r;
     }button.hidden=!candidate; if(candidate)button.innerHTML='<kbd>E</kbd> '+(candidate.node?'Inspect':current?'Leave':'Enter '+candidate.label);
   }
-  function reset(){pending=null;candidate=null;current=null;fade.hidden=true;button.hidden=true;document.body.classList.remove('fg-transition','story-busy');region.root.visible=true;shell.visible=true;for(const r of Object.values(rooms))r.root.visible=false;story.setLocation(null);label();}
+  function reset(){pending=null;candidate=null;current=null;fade.hidden=true;button.hidden=true;document.body.classList.remove('fg-transition','story-busy');region.root.visible=true;shell.visible=true;setRoomLights(null);for(const r of Object.values(rooms))r.root.visible=false;story.setLocation(null);label();}
   /* Session 19 fix: keep the follow camera inside the room so it never ends up inside / behind the door wall. */
   function clampCamera(){if(!current||pending)return;const r=current,m=0.35;const cx=r.x,cz=r.z-r.dir*r.d/2;
     camera.position.x=Math.max(cx-r.w/2+m,Math.min(cx+r.w/2-m,camera.position.x));
     const za=r.z-r.dir*m, zb=r.z-r.dir*(r.d-m);camera.position.z=Math.max(Math.min(za,zb),Math.min(Math.max(za,zb),camera.position.z));}
-  return {update,reset,clampCamera,get current(){return current},get transitioning(){return !!pending},get colliders(){return current?.walls||[]}};
+  /* Pre-link every room's shader programs while the player is still outside, one room per tick, so the first door never stalls.
+     compile(scene) must target the same render state as the real frame (postfx.precompile does). */
+  function warm(compile){let i=0;const ids=Object.keys(rooms);const step=()=>{if(i>=ids.length||current||pending)return;const r=rooms[ids[i++]];r.root.visible=true;try{compile();}catch(e){}r.root.visible=false;setTimeout(step,350);};setTimeout(step,1500);}
+  return {update,reset,clampCamera,warm,get current(){return current},get transitioning(){return !!pending},get colliders(){return current?.walls||[]}};
 }

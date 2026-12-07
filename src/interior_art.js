@@ -19,7 +19,9 @@ export function dressRoom(T,root,walls,id,x,z,dir,w,d){
  for(let v=.5;v<d;v+=.5)B(0,.006,v,5.7,.012,.025,wood);
  B(0,.018,d/2,1.65,.025,d-1.2,warm?'#77534d':'#41465e');
  for(const u of [-.78,.78])B(u,.035,d/2,.035,.012,d-1.2,trim);
- for(const u of [-1.65,1.65]){L(u,d/2,2.03,glow);const p=new T.PointLight(glow,.3,7,2);p.position.set(x+u,2.1,z-dir*d/2);root.add(p);}
+ /* Session 21 perf fix: no per-room THREE lights (they changed the scene light count and recompiled every shader on enter/exit). interiors.js drives a fixed pool of lights from this spec. */
+ const lightSpec={color:glow,pts:[]};
+ for(const u of [-1.65,1.65]){L(u,d/2,2.03,glow);lightSpec.pts.push([x+u,2.1,z-dir*d/2]);}
  function desk(u,v,len=1.4){B(u,.43,v,.58,.86,len,wood,true);B(u,.89,v,.68,.1,len+.08,trim);}
  function screen(u,v){B(u,1.13,v,.18,.43,.68,dark);B(u+(u<0?.105:-.105),1.15,v,.035,.29,.53,glow,false,true);}
  let pu=2.35,pv=d-1;
@@ -42,7 +44,7 @@ export function dressRoom(T,root,walls,id,x,z,dir,w,d){
    B(-2.4,.42,2.1,.65,.18,1.7,wood,true);B(-2.7,.72,2.1,.12,.5,1.7,trim);for(const v of [1.5,2.7])B(-2.4,.2,v,.45,.4,.12,dark);
    pu=2.4;pv=2.8;desk(pu,pv,1.5);screen(pu,pv);S(0,1.9,d-.23,2.8,.65,'TRANSIT / DISPATCH',glow,dir);
  }
- finish();return {x:x+pu,z:z-dir*pv,node:id+'_inspect'};
+ finish();return {x:x+pu,z:z-dir*pv,node:id+'_inspect',lightSpec};
 }
 export function dressFacade(T,root,colliders,id,x,z,dir,w,d){
  const {box:B,sign:S,finish}=art(T,root,[],x,z,dir);const accent={tea:'#e6ae72',safehouse:'#c48ac9',relay:'#79c6be',transit:'#83b7e0'}[id];const dark='#393044',trim='#79677e';

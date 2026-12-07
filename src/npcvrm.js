@@ -227,9 +227,26 @@ export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
     setTimeout(start, 1500); // lazy: after the player has spawned
   }
 
-  function update(delta) {
+  /* Session 21 perf: VRM meshes are frustumCulled=false (bounds are unreliable), so every NPC body (plus its MToon outline pass) was drawn and animated every frame
+     wherever the player stood - ~130 k of ~210 k triangles in a plaza frame. Distance / behind-camera LOD: hidden + not animated when far or behind the camera,
+     half-rate animation when mid-range. `focus` = player position, `cam` = camera (both optional). */
+  const _p = new THREE.Vector3(), _f = new THREE.Vector3(); let tick = 0;
+  function update(delta, focus, cam) {
+    tick++;
+    if (cam) cam.getWorldDirection(_f);
     for (const inst of instances) {
+      let near = true, mid = false;
+      if (focus && inst.wrapper) {
+        inst.wrapper.getWorldPosition(_p);
+        const dx = _p.x - (cam ? cam.position.x : focus.x), dz = _p.z - (cam ? cam.position.z : focus.z), d = Math.hypot(dx, dz);
+        const df = Math.hypot(_p.x - focus.x, _p.z - focus.z);
+        const behind = cam && d > 7 && (dx * _f.x + dz * _f.z) / d < -0.3;
+        near = df < 36 && !behind; mid = df > 18;
+        if (inst.wrapper.visible !== near) inst.wrapper.visible = near;
+      }
       if (!inst.started) { inst.started = true; pose(inst, inst.phase); }
+      else if (!near) { /* paused off-screen */ }
+      else if (mid) { if ((tick + inst.phase * 7 | 0) % 2 === 0) pose(inst, delta * 2); }
       else pose(inst, delta);
     }
   }

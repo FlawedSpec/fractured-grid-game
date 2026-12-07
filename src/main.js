@@ -45,7 +45,7 @@ scene.fog = new THREE.FogExp2("#11091b", 0.035);
 const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 80);
 camera.position.set(0, 2.35, 7.2);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, matchMedia("(pointer: coarse)").matches ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -519,7 +519,7 @@ loadEcho7Vrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderP
   if (!world.isActive()) setSelectedCharacter(selectedCharacter);
   else group.visible = false;
 }).catch((error) => { console.warn("Skinned ECHO-7 failed to load; keeping the built-in model.", error); echoVrmFailed = true; if (!world.isActive()) setSelectedCharacter(selectedCharacter); });
-window.__world = world;
+window.__world = world; window.__renderer = renderer; window.__scene = scene;
 window.__cam = camera;
 window.__controls = controls;
 window.__characterRoot = characterRoot;
@@ -528,7 +528,7 @@ window.__combat = combat;
 const clock = new THREE.Clock();
 const initialY = characterRoot.position.y;
 function resize() {
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, matchMedia("(pointer: coarse)").matches ? 1.5 : 2));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
@@ -561,8 +561,9 @@ function animate() {
     controls.update();
   }
   if (world.isActive()) {
-    if (!syncedRegion && world.region) { syncedRegion = true; syncGfx(); }
+    if (!syncedRegion && world.region) { syncedRegion = true; syncGfx(); world.warmInteriors(() => postfx.precompile()); }
     postfx.render();
+    postfx.autoTune(performance.now());
   } else renderer.render(scene, camera);
 }
 let syncedRegion = false;

@@ -318,6 +318,7 @@ export function createWorld({
     camera.updateProjectionMatrix();
     for (const [light, intensity] of saved.lights) {
       light.intensity = 0; // the district brings its own hemisphere, moon, neon and lantern lights
+      light.visible = false; /* Session 21 perf: zero-intensity lights still cost shader work per pixel; hide the creator lights while in the world (restored on exit). */
       if (light.castShadow) { light.userData.fgShadow = true; light.castShadow = false; }
     }
     scene.background = new THREE.Color("#0a0616");
@@ -374,7 +375,7 @@ export function createWorld({
     camera.far = saved.far;
     camera.fov = saved.fov;
     camera.updateProjectionMatrix();
-    for (const [light, intensity] of saved.lights) { light.intensity = intensity; if (light.userData.fgShadow) light.castShadow = true; }
+    for (const [light, intensity] of saved.lights) { light.intensity = intensity; light.visible = true; if (light.userData.fgShadow) light.castShadow = true; }
     camera.position.copy(savedCameraPosition);
     controls.target.copy(saved.target);
     controls.minDistance = saved.minDistance;
@@ -455,6 +456,7 @@ export function createWorld({
     update,
     collides: (x, z) => collides(x, z),
     get room(){return interiors?.current?.id||null;},
+    warmInteriors(compile){interiors?.warm?.(compile);},
     heightAt: (x, z) => interiors?.current ? 0 : region ? region.heightAt(x, z) : 0,
     get region() { return region; },
     setFacing(a) { yaw = a; characterRoot.rotation.y = a; },
