@@ -1,0 +1,73 @@
+{
+  "id": "heat_of_the_hunt",
+  "title": "Heat of the Hunt",
+  "zone": "Relay Galleries service corridor",
+  "summary": "Follow the trail tied to my sister. Expose circuits and use cooling stops before overheating.",
+  "giver": "kaizen",
+  "requires": [
+    "false_footprints"
+  ],
+  "npcs": {},
+  "objectives": [
+    {
+      "type": "goto",
+      "x": 60,
+      "z": -3,
+      "r": 1.2,
+      "text": "Reach the cooling alcove"
+    },
+    {
+      "type": "collect",
+      "item": "circuit_trace",
+      "count": 2,
+      "spawn": [
+        {
+          "x": 57,
+          "z": -2
+        },
+        {
+          "x": 62,
+          "z": 0
+        }
+      ],
+      "ordered": true,
+      "text": "Expose two circuits"
+    },
+    {
+      "type": "defeat",
+      "enemy": "glitch_drone",
+      "count": 2,
+      "text": "Defeat Dominion guards",
+      "spawn": {
+        "x": 59,
+        "z": 1,
+        "points": [
+          {
+            "x": 59,
+            "z": 1
+          },
+          {
+            "x": 62,
+            "z": 2
+          }
+        ]
+      }
+    },
+    {
+      "type": "goto",
+      "x": 63,
+      "z": 3,
+      "r": 1.2,
+      "text": "Disable the pursuit gate"
+    },
+    {
+      "type": "talk",
+      "npc": "kaizen",
+      "text": "Return to the giver"
+    }
+  ],
+  "reward": {
+    "text": "Program routing fragment"
+  },
+  "complete": "Program routing fragment"
+}

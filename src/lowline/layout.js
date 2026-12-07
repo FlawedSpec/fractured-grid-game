@@ -1,6 +1,6 @@
 /* Lowline / Neon Plaza layout, from design/world-and-quest-design.md section 2a.
    x east, z south, meters. Playable radius 57 (boundary fence at 57.6, inside the 60 m design radius). */
-export const RADIUS = 57;
+export const RADIUS = 68;
 export const LANDMARKS = {
   fracture: { name: "The Fracture", x: 0, z: -7.6, r: 3 },
   market: { name: "Coil Market", x: -28, z: 8, r: 10 },
@@ -9,11 +9,13 @@ export const LANDMARKS = {
   glasswatch: { name: "Glasswatch Lane", x: -40, z: -28, r: 8 },
   lantern: { name: "Lantern Court", x: 24, z: 29, r: 13 },
   shelter: { name: "Shelter", x: 12, z: 35, r: 4 },
+  relay: {name:"Relay Galleries",x:60,z:-4,r:8},
+  transit: {name:"Transit Court",x:30,z:54,r:8},
   exit: { name: "Sealed Crossing", x: 0, z: -53, r: 4 }
 };
 export const NODES = {
   P: [0, 0], C: [-28, 8], Gn: [-35, -19], G: [-40, -28], M: [-15, -25], Rf: [23, -20], Rk: [30, -9],
-  L: [24, 29], S16: [0, 16], E1: [-7, -40], EX: [0, -50], SH: [12, 33]
+  L: [24, 29], S16: [0, 16], E1: [-7, -40], EX: [0, -50], SH: [12, 33], RG:[60,-4], RA:[60,-8], TC:[30,54], TA:[30,50], TW:[22,50]
 };
 /* Two loops (P-C-G-M-P and P-R-L-P), the direct C-L pedestrian path via (0,16), the Glasswatch spur,
    the shelter spur and the road to the sealed crossing. */
@@ -21,7 +23,7 @@ export const PATHS = [
   ["P", "C"], ["C", "Gn"], ["Gn", "M"], ["M", "P"],
   ["P", "Rf"], ["Rf", "Rk"], ["Rk", "L"], ["L", "P"],
   ["C", "S16"], ["S16", "L"],
-  ["Gn", "G"], ["L", "SH"], ["M", "E1"], ["E1", "EX"]
+  ["Gn", "G"], ["L", "SH"], ["M", "E1"], ["E1", "EX"], ["Rk","RG"], ["RG","RA"], ["L","TW"], ["TW","TC"], ["TC","TA"]
 ].map(([a, b]) => [NODES[a], NODES[b]]);
 /* Skyrail deck: solid raised terrace at y = 4, reached by a west stair (with side walls). */
 export const DECK = { x0: 33, x1: 41, z0: -27, z1: -19, y: 4, stair: { x0: 26, x1: 33, z0: -24.8, z1: -21.2 } };

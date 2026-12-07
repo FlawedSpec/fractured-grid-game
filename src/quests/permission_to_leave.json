@@ -1,0 +1,43 @@
+{
+  "id": "permission_to_leave",
+  "title": "Permission to Leave",
+  "zone": "Transit Annex",
+  "summary": "Ask willing machines for consent and open a manual bypass. Protect evacuees as core charge falls.",
+  "giver": "lumi",
+  "requires": [
+    "a_voice_not_an_order"
+  ],
+  "npcs": {},
+  "objectives": [
+    {
+      "type": "goto",
+      "x": 30,
+      "z": 47.6,
+      "r": 1.2,
+      "text": "Enter Transit Annex",
+      "room": "transit"
+    },
+    {
+      "type": "talk",
+      "npc": "consent_machine",
+      "text": "Ask for consent"
+    },
+    {
+      "type": "goto",
+      "x": 30,
+      "z": 44,
+      "r": 1.2,
+      "text": "Open the manual bypass",
+      "room": "transit"
+    },
+    {
+      "type": "talk",
+      "npc": "lumi",
+      "text": "Return to the giver"
+    }
+  ],
+  "reward": {
+    "text": "Safe transit route"
+  },
+  "complete": "Safe transit route"
+}

@@ -59,7 +59,7 @@ export function createQuests({
     const detail = el("article", "fg-journal-detail");
     body.append(list, detail); panel.append(head, tabs, body);
     const eligible = [...defs.values()].filter(d => save.done.includes(d.id) || accepted.has(d.id) || available().includes(d.id));
-    const category = d => save.done.includes(d.id) ? "Completed" : ["cracked_signal", "missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order"].includes(d.id) ? "Main" : "Side";
+    const category = d => save.done.includes(d.id) ? "Completed" : ["cracked_signal", "missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order","listening_wall","knowledge_shared","heat_of_the_hunt","not_alone","permission_to_leave","i_chose"].includes(d.id) ? "Main" : "Side";
     function showDetail(d){
       detail.replaceChildren();
       if(!d){ detail.append(el("p", "", "No quests in this section.")); return; }
@@ -389,11 +389,11 @@ export function createQuests({
     let target = null;
     if (obj.type === "goto") {
       target = obj;
-      if (Math.hypot(playerPos.x - obj.x, playerPos.z - obj.z) < (obj.r ?? 1.6) && Math.abs(playerPos.y-heightAt(obj.x,obj.z))<1.5) { notify({ type: "goto" }); return; }
+      if ((!obj.room||window.__world?.room===obj.room) && Math.hypot(playerPos.x - obj.x, playerPos.z - obj.z) < (obj.r ?? 1.6) && Math.abs(playerPos.y-heightAt(obj.x,obj.z))<1.5) { notify({ type: "goto" }); return; }
     } else if (obj.type === "collect") {
       for (const p of (obj.ordered ? current.collectLeft.slice(0,1) : [...current.collectLeft])) {
         const d = Math.hypot(playerPos.x - p.x, playerPos.z - p.z);
-        if (d < 1.2 && Math.abs(playerPos.y-heightAt(p.x,p.z))<1.5) {
+        if ((!obj.room||window.__world?.room===obj.room) && d < 1.2 && Math.abs(playerPos.y-heightAt(p.x,p.z))<1.5) {
           current.collectLeft = current.collectLeft.filter((q) => q !== p);
 
           const marker = current.markers.find((m) => m.userData.p === p);

@@ -1,0 +1,59 @@
+{
+  "id": "i_chose",
+  "title": "I Chose",
+  "zone": "Transit Court refuge courtyard",
+  "summary": "Protect each synthetic’s choice to stay or leave.",
+  "giver": "lumi",
+  "requires": [
+    "permission_to_leave"
+  ],
+  "npcs": {},
+  "objectives": [
+    {
+      "type": "goto",
+      "x": 30,
+      "z": 54,
+      "r": 1.2,
+      "text": "Reach the refuge courtyard"
+    },
+    {
+      "type": "talk",
+      "npc": "evacuee_a",
+      "text": "Ask the first evacuee"
+    },
+    {
+      "type": "talk",
+      "npc": "evacuee_b",
+      "text": "Ask the second evacuee"
+    },
+    {
+      "type": "defeat",
+      "enemy": "glitch_drone",
+      "count": 2,
+      "text": "Defend the exits",
+      "spawn": {
+        "x": 29,
+        "z": 56,
+        "points": [
+          {
+            "x": 29,
+            "z": 56
+          },
+          {
+            "x": 32,
+            "z": 56
+          }
+        ]
+      }
+    },
+    {
+      "type": "talk",
+      "npc": "lumi",
+      "text": "Return to the giver"
+    }
+  ],
+  "reward": {
+    "text": "Provisional voluntary refuge"
+  },
+  "complete": "Provisional voluntary refuge"
+}

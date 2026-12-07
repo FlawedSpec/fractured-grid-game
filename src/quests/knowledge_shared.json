@@ -1,0 +1,62 @@
+{
+  "id": "knowledge_shared",
+  "title": "Knowledge Shared",
+  "zone": "Transit Annex reading wing",
+  "summary": "Choose a safe copy rather than a perfect decode. Defend the copy and abandon the corrupted original.",
+  "giver": "cipher",
+  "requires": [
+    "listening_wall"
+  ],
+  "npcs": {},
+  "objectives": [
+    {
+      "type": "goto",
+      "x": 30,
+      "z": 47.6,
+      "r": 1.2,
+      "text": "Enter Transit Annex",
+      "room": "transit"
+    },
+    {
+      "type": "talk",
+      "npc": "copy_terminal",
+      "text": "Choose the safe copy route"
+    },
+    {
+      "type": "goto",
+      "x": 30,
+      "z": 52,
+      "r": 1.2,
+      "text": "Carry the copy outside"
+    },
+    {
+      "type": "defeat",
+      "enemy": "glitch_drone",
+      "count": 2,
+      "text": "Defend the copy from the erasure swarm",
+      "spawn": {
+        "x": 28,
+        "z": 53,
+        "points": [
+          {
+            "x": 28,
+            "z": 53
+          },
+          {
+            "x": 32,
+            "z": 53
+          }
+        ]
+      }
+    },
+    {
+      "type": "talk",
+      "npc": "cipher",
+      "text": "Return to the giver"
+    }
+  ],
+  "reward": {
+    "text": "Shared evidence ledger"
+  },
+  "complete": "Shared evidence ledger"
+}

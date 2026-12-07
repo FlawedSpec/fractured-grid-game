@@ -1,3 +1,4 @@
+import { buildDistricts } from "./districts.js";
 /* Lowline / Neon Plaza: a radius-57 playable district around The Fracture with six landmarks,
    street-oriented cyberpunk blocks, wet reflective ground, boundary shutters and a layered skyline.
    buildLowline(...) -> { root, colliders, heightAt, update(dt, t, camera), env, reflectHide, landmarks, anchors, dispose } */
@@ -135,9 +136,9 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
         outgoingLight = min(outgoingLight, vec3(1.4));
         #include <opaque_fragment>`);
   };
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(66, 128), groundMat);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(80, 128), groundMat);
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; ground.name = "Lowline ground"; root.add(ground);
-  const outerGround = new THREE.Mesh(new THREE.RingGeometry(65.5, 500, 64, 1), new THREE.MeshBasicMaterial({ color: "#0b0714" }));
+  const outerGround = new THREE.Mesh(new THREE.RingGeometry(79.5, 500, 64, 1), new THREE.MeshBasicMaterial({ color: "#0b0714" }));
   outerGround.rotation.x = -Math.PI / 2; outerGround.position.y = -0.02; root.add(outerGround);
 
   /* ---------------- building generator ---------------- */
@@ -268,7 +269,7 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
       const shift = d - want; x += fx * shift; z += fz * shift;
     }
     const C = corners(x, z, w / 2, dep / 2, yaw);
-    if (C.some(([cx, cz]) => Math.hypot(cx, cz) > RADIUS - 2.5)) continue;
+    if (C.some(([cx, cz]) => Math.hypot(cx, cz) > 57 - 2.5)) continue;
     let bad = false;
     for (const s of PATHS) { // corners, edge midpoints and centre must stay out of the street band
       for (let i = 0; i < 4 && !bad; i++) {
@@ -300,7 +301,7 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
   for (let a = 0; a < Math.PI * 2; a += 0.12 + rand() * 0.05) {
     let da = a - exitAng; da = Math.atan2(Math.sin(da), Math.cos(da));
     if (Math.abs(da) < 0.11) continue;
-    const r = 62 + rand() * 4, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const r = RADIUS + 9 + rand() * 4, x = Math.cos(a) * r, z = Math.sin(a) * r;
     const yaw = Math.atan2(-x, -z); // local +z faces the plaza
     const w = 2 * r * Math.sin(0.065) + 1, dep = 8 + rand() * 6;
     const cap = heightCap(x * 0.999, z * 0.999, w / 2);
@@ -858,6 +859,7 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
   function setReflection(target, matrix, on) { groundU.tRefl.value = target; groundU.mRefl.value = matrix; groundU.uReflOn.value = on ? 1 : 0; }
   function followShadow(x, z) { moon.position.set(x - 18, 30, z - 26); moon.target.position.set(x, 0, z); moon.target.updateMatrixWorld(); }
   function dispose() { root.removeFromParent(); root.traverse((o) => { o.geometry?.dispose?.(); }); for (const o of owned) o.dispose?.(); }
+  buildDistricts(THREE,root,colliders);
   return {
     root, colliders, heightAt, update, env, setReflection, followShadow, moon, ground, reflectHide: [ground, outerGround],
     landmarks: LANDMARKS, paths: PATHS, anchors, buildings: placed.length, dispose

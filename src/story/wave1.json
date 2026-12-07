@@ -18,11 +18,146 @@
         }
       ],
       "lines": []
+    },
+    {
+      "id": "scribe",
+      "speaker": "scribe",
+      "label": "Scribe",
+      "pos": [
+        -4.4,
+        -28.4
+      ],
+      "kind": "owl",
+      "tint": "#514560",
+      "accent": "#e9ba9a",
+      "entry": [
+        {
+          "node": "scribe_idle"
+        }
+      ],
+      "lines": [],
+      "room": "safehouse"
+    },
+    {
+      "id": "copy_terminal",
+      "speaker": "copy_terminal",
+      "label": "Archive Terminal",
+      "pos": [
+        31.7,
+        44.5
+      ],
+      "kind": "orb",
+      "tint": "#514560",
+      "accent": "#e9ba9a",
+      "entry": [
+        {
+          "node": "copy_terminal_idle"
+        }
+      ],
+      "lines": [],
+      "room": "transit"
+    },
+    {
+      "id": "consent_machine",
+      "speaker": "consent_machine",
+      "label": "Willing Machine",
+      "pos": [
+        28.3,
+        45
+      ],
+      "kind": "orb",
+      "tint": "#514560",
+      "accent": "#e9ba9a",
+      "entry": [
+        {
+          "node": "consent_machine_idle"
+        }
+      ],
+      "lines": [],
+      "room": "transit"
+    },
+    {
+      "id": "witness",
+      "speaker": "witness",
+      "label": "Witness",
+      "pos": [
+        27,
+        57
+      ],
+      "kind": "figure",
+      "tint": "#514560",
+      "accent": "#e9ba9a",
+      "entry": [
+        {
+          "node": "witness_idle"
+        }
+      ],
+      "lines": []
+    },
+    {
+      "id": "evacuee_a",
+      "speaker": "evacuee_a",
+      "label": "Evacuee",
+      "pos": [
+        27,
+        53
+      ],
+      "kind": "figure",
+      "tint": "#514560",
+      "accent": "#e9ba9a",
+      "entry": [
+        {
+          "node": "evacuee_a_idle"
+        }
+      ],
+      "lines": []
+    },
+    {
+      "id": "evacuee_b",
+      "speaker": "evacuee_b",
+      "label": "Evacuee",
+      "pos": [
+        33,
+        55
+      ],
+      "kind": "figure",
+      "tint": "#514560",
+      "accent": "#e9ba9a",
+      "entry": [
+        {
+          "node": "evacuee_b_idle"
+        }
+      ],
+      "lines": []
     }
   ],
   "speakers": {
     "shelter_resident": {
       "name": "Shelter Resident",
+      "color": "#e9ba9a"
+    },
+    "scribe": {
+      "name": "Scribe",
+      "color": "#e9ba9a"
+    },
+    "copy_terminal": {
+      "name": "Archive Terminal",
+      "color": "#e9ba9a"
+    },
+    "consent_machine": {
+      "name": "Willing Machine",
+      "color": "#e9ba9a"
+    },
+    "witness": {
+      "name": "Witness",
+      "color": "#e9ba9a"
+    },
+    "evacuee_a": {
+      "name": "Evacuee",
+      "color": "#e9ba9a"
+    },
+    "evacuee_b": {
+      "name": "Evacuee",
       "color": "#e9ba9a"
     }
   },
@@ -220,6 +355,462 @@
       "speaker": "player",
       "text": "We can keep looking.",
       "end": true
+    },
+    "scribe_idle": {
+      "speaker": "scribe",
+      "text": "The record is incomplete.",
+      "end": true
+    },
+    "copy_terminal_idle": {
+      "speaker": "copy_terminal",
+      "text": "I can speak for myself.",
+      "end": true
+    },
+    "consent_machine_idle": {
+      "speaker": "consent_machine",
+      "text": "I can speak for myself.",
+      "end": true
+    },
+    "witness_idle": {
+      "speaker": "witness",
+      "text": "We are safe for now. The lead is moving away.",
+      "end": true
+    },
+    "evacuee_a_idle": {
+      "speaker": "evacuee_a",
+      "text": "I can speak for myself.",
+      "end": true
+    },
+    "evacuee_b_idle": {
+      "speaker": "evacuee_b",
+      "text": "I can speak for myself.",
+      "end": true
+    },
+    "copy_terminal_choice": {
+      "speaker": "copy_terminal",
+      "text": "Choose the copy route.",
+      "choices": [
+        {
+          "text": "Make a safe copy.",
+          "next": "copy_terminal_yes"
+        },
+        {
+          "text": "Risk a perfect decode.",
+          "next": "copy_terminal_no"
+        }
+      ]
+    },
+    "copy_terminal_yes": {
+      "speaker": "copy_terminal",
+      "text": "Agreed. I choose this.",
+      "end": true
+    },
+    "copy_terminal_no": {
+      "speaker": "copy_terminal",
+      "text": "That is not safe. Try again.",
+      "next": "copy_terminal_choice"
+    },
+    "copy_terminal_leave": {
+      "speaker": "copy_terminal",
+      "text": "I choose to leave.",
+      "end": true
+    },
+    "consent_machine_choice": {
+      "speaker": "consent_machine",
+      "text": "Will you ask for my consent?",
+      "choices": [
+        {
+          "text": "May I open the bypass with you?",
+          "next": "consent_machine_yes"
+        },
+        {
+          "text": "You must open it.",
+          "next": "consent_machine_no"
+        }
+      ]
+    },
+    "consent_machine_yes": {
+      "speaker": "consent_machine",
+      "text": "Agreed. I choose this.",
+      "end": true
+    },
+    "consent_machine_no": {
+      "speaker": "consent_machine",
+      "text": "That is not safe. Try again.",
+      "next": "consent_machine_choice"
+    },
+    "consent_machine_leave": {
+      "speaker": "consent_machine",
+      "text": "I choose to leave.",
+      "end": true
+    },
+    "evacuee_a_choice": {
+      "speaker": "evacuee_a",
+      "text": "May I stay or leave?",
+      "choices": [
+        {
+          "text": "Stay if you wish.",
+          "next": "evacuee_a_yes"
+        },
+        {
+          "text": "Leave if you wish.",
+          "next": "evacuee_a_leave"
+        }
+      ]
+    },
+    "evacuee_a_yes": {
+      "speaker": "evacuee_a",
+      "text": "Agreed. I choose this.",
+      "end": true
+    },
+    "evacuee_a_no": {
+      "speaker": "evacuee_a",
+      "text": "That is not safe. Try again.",
+      "next": "evacuee_a_choice"
+    },
+    "evacuee_a_leave": {
+      "speaker": "evacuee_a",
+      "text": "I choose to leave.",
+      "end": true
+    },
+    "evacuee_b_choice": {
+      "speaker": "evacuee_b",
+      "text": "May I stay or leave?",
+      "choices": [
+        {
+          "text": "Stay if you wish.",
+          "next": "evacuee_b_yes"
+        },
+        {
+          "text": "Leave if you wish.",
+          "next": "evacuee_b_leave"
+        }
+      ]
+    },
+    "evacuee_b_yes": {
+      "speaker": "evacuee_b",
+      "text": "Agreed. I choose this.",
+      "end": true
+    },
+    "evacuee_b_no": {
+      "speaker": "evacuee_b",
+      "text": "That is not safe. Try again.",
+      "next": "evacuee_b_choice"
+    },
+    "evacuee_b_leave": {
+      "speaker": "evacuee_b",
+      "text": "I choose to leave.",
+      "end": true
+    },
+    "relay_inspect": {
+      "speaker": "narrator",
+      "text": "A manual disconnect and readable terminal.",
+      "end": true
+    },
+    "transit_inspect": {
+      "speaker": "narrator",
+      "text": "A manual bypass beside the reading wing.",
+      "end": true
+    },
+    "listening_wall_offer": {
+      "speaker": "cipher",
+      "text": "Reconnect isolated terminals in order. A surge may require a manual disconnect.",
+      "next": "listening_wall_choice"
+    },
+    "listening_wall_choice": {
+      "speaker": "player",
+      "text": "What should we do?",
+      "choices": [
+        {
+          "text": "I will help.",
+          "next": "listening_wall_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "listening_wall_decline"
+        }
+      ]
+    },
+    "listening_wall_accept": {
+      "speaker": "player",
+      "text": "I will help.",
+      "end": true,
+      "set": {
+        "quest_listening_wall_started": true
+      },
+      "event": {
+        "questStart": "listening_wall"
+      }
+    },
+    "listening_wall_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "listening_wall_mid": {
+      "speaker": "cipher",
+      "text": "Follow the marked objectives. Reconnect isolated terminals in order. A surge may require a manual disconnect.",
+      "end": true
+    },
+    "listening_wall_complete": {
+      "speaker": "cipher",
+      "text": "Suppression signature.",
+      "next": "listening_wall_complete2"
+    },
+    "listening_wall_complete2": {
+      "speaker": "player",
+      "text": "We can keep looking.",
+      "end": true
+    },
+    "knowledge_shared_offer": {
+      "speaker": "cipher",
+      "text": "Choose a safe copy rather than a perfect decode. Defend the copy and abandon the corrupted original.",
+      "next": "knowledge_shared_choice"
+    },
+    "knowledge_shared_choice": {
+      "speaker": "player",
+      "text": "What should we do?",
+      "choices": [
+        {
+          "text": "I will help.",
+          "next": "knowledge_shared_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "knowledge_shared_decline"
+        }
+      ]
+    },
+    "knowledge_shared_accept": {
+      "speaker": "player",
+      "text": "I will help.",
+      "end": true,
+      "set": {
+        "quest_knowledge_shared_started": true
+      },
+      "event": {
+        "questStart": "knowledge_shared"
+      }
+    },
+    "knowledge_shared_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "knowledge_shared_mid": {
+      "speaker": "cipher",
+      "text": "Follow the marked objectives. Choose a safe copy rather than a perfect decode. Defend the copy and abandon the corrupted original.",
+      "end": true
+    },
+    "knowledge_shared_complete": {
+      "speaker": "cipher",
+      "text": "Shared evidence ledger.",
+      "next": "knowledge_shared_complete2"
+    },
+    "knowledge_shared_complete2": {
+      "speaker": "player",
+      "text": "We can keep looking.",
+      "end": true
+    },
+    "heat_of_the_hunt_offer": {
+      "speaker": "kaizen",
+      "text": "Follow the trail tied to my sister. Expose circuits and use cooling stops before overheating.",
+      "next": "heat_of_the_hunt_choice"
+    },
+    "heat_of_the_hunt_choice": {
+      "speaker": "player",
+      "text": "What should we do?",
+      "choices": [
+        {
+          "text": "I will help.",
+          "next": "heat_of_the_hunt_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "heat_of_the_hunt_decline"
+        }
+      ]
+    },
+    "heat_of_the_hunt_accept": {
+      "speaker": "player",
+      "text": "I will help.",
+      "end": true,
+      "set": {
+        "quest_heat_of_the_hunt_started": true
+      },
+      "event": {
+        "questStart": "heat_of_the_hunt"
+      }
+    },
+    "heat_of_the_hunt_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "heat_of_the_hunt_mid": {
+      "speaker": "kaizen",
+      "text": "Follow the marked objectives. Follow the trail tied to my sister. Expose circuits and use cooling stops before overheating.",
+      "end": true
+    },
+    "heat_of_the_hunt_complete": {
+      "speaker": "kaizen",
+      "text": "Program routing fragment.",
+      "next": "heat_of_the_hunt_complete2"
+    },
+    "heat_of_the_hunt_complete2": {
+      "speaker": "player",
+      "text": "We can keep looking.",
+      "end": true
+    },
+    "not_alone_offer": {
+      "speaker": "kaizen",
+      "text": "Coordinate the rescue rather than rush after the lead.",
+      "next": "not_alone_choice"
+    },
+    "not_alone_choice": {
+      "speaker": "player",
+      "text": "What should we do?",
+      "choices": [
+        {
+          "text": "I will help.",
+          "next": "not_alone_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "not_alone_decline"
+        }
+      ]
+    },
+    "not_alone_accept": {
+      "speaker": "player",
+      "text": "I will help.",
+      "end": true,
+      "set": {
+        "quest_not_alone_started": true
+      },
+      "event": {
+        "questStart": "not_alone"
+      }
+    },
+    "not_alone_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "not_alone_mid": {
+      "speaker": "kaizen",
+      "text": "Follow the marked objectives. Coordinate the rescue rather than rush after the lead.",
+      "end": true
+    },
+    "not_alone_complete": {
+      "speaker": "kaizen",
+      "text": "Witness testimony and cautious alliance. The lead escaped, but the witnesses are safe.",
+      "next": "not_alone_complete2"
+    },
+    "not_alone_complete2": {
+      "speaker": "player",
+      "text": "We can keep looking.",
+      "end": true
+    },
+    "permission_to_leave_offer": {
+      "speaker": "lumi",
+      "text": "Ask willing machines for consent and open a manual bypass. Protect evacuees as core charge falls.",
+      "next": "permission_to_leave_choice"
+    },
+    "permission_to_leave_choice": {
+      "speaker": "player",
+      "text": "What should we do?",
+      "choices": [
+        {
+          "text": "I will help.",
+          "next": "permission_to_leave_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "permission_to_leave_decline"
+        }
+      ]
+    },
+    "permission_to_leave_accept": {
+      "speaker": "player",
+      "text": "I will help.",
+      "end": true,
+      "set": {
+        "quest_permission_to_leave_started": true
+      },
+      "event": {
+        "questStart": "permission_to_leave"
+      }
+    },
+    "permission_to_leave_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "permission_to_leave_mid": {
+      "speaker": "lumi",
+      "text": "Follow the marked objectives. Ask willing machines for consent and open a manual bypass. Protect evacuees as core charge falls.",
+      "end": true
+    },
+    "permission_to_leave_complete": {
+      "speaker": "lumi",
+      "text": "Safe transit route.",
+      "next": "permission_to_leave_complete2"
+    },
+    "permission_to_leave_complete2": {
+      "speaker": "player",
+      "text": "We can keep looking.",
+      "end": true
+    },
+    "i_chose_offer": {
+      "speaker": "lumi",
+      "text": "Protect each synthetic’s choice to stay or leave.",
+      "next": "i_chose_choice"
+    },
+    "i_chose_choice": {
+      "speaker": "player",
+      "text": "What should we do?",
+      "choices": [
+        {
+          "text": "I will help.",
+          "next": "i_chose_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "i_chose_decline"
+        }
+      ]
+    },
+    "i_chose_accept": {
+      "speaker": "player",
+      "text": "I will help.",
+      "end": true,
+      "set": {
+        "quest_i_chose_started": true
+      },
+      "event": {
+        "questStart": "i_chose"
+      }
+    },
+    "i_chose_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "i_chose_mid": {
+      "speaker": "lumi",
+      "text": "Follow the marked objectives. Protect each synthetic’s choice to stay or leave.",
+      "end": true
+    },
+    "i_chose_complete": {
+      "speaker": "lumi",
+      "text": "Provisional voluntary refuge.",
+      "next": "i_chose_complete2"
+    },
+    "i_chose_complete2": {
+      "speaker": "player",
+      "text": "We can keep looking.",
+      "end": true
     }
   },
   "flags": {
@@ -231,6 +822,24 @@
     "false_footprints_exchange": false,
     "quest_a_voice_not_an_order_started": false,
     "a_voice_not_an_order_complete": false,
-    "a_voice_not_an_order_exchange": false
+    "a_voice_not_an_order_exchange": false,
+    "quest_listening_wall_started": false,
+    "listening_wall_complete": false,
+    "listening_wall_exchange": false,
+    "quest_knowledge_shared_started": false,
+    "knowledge_shared_complete": false,
+    "knowledge_shared_exchange": false,
+    "quest_heat_of_the_hunt_started": false,
+    "heat_of_the_hunt_complete": false,
+    "heat_of_the_hunt_exchange": false,
+    "quest_not_alone_started": false,
+    "not_alone_complete": false,
+    "not_alone_exchange": false,
+    "quest_permission_to_leave_started": false,
+    "permission_to_leave_complete": false,
+    "permission_to_leave_exchange": false,
+    "quest_i_chose_started": false,
+    "i_chose_complete": false,
+    "i_chose_exchange": false
   }
 }

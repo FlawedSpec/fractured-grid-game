@@ -454,6 +454,7 @@ export function createWorld({
     story,
     update,
     collides: (x, z) => collides(x, z),
+    get room(){return interiors?.current?.id||null;},
     heightAt: (x, z) => interiors?.current ? 0 : region ? region.heightAt(x, z) : 0,
     get region() { return region; },
     setFacing(a) { yaw = a; characterRoot.rotation.y = a; },

@@ -148,7 +148,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   let typed = "", full = "", typedCount = 0, typing = false, choiceList = [];
   let room = null;
   const busy = () => root.dataset.open === "true" || document.body.classList.contains("fg-transition");
-  function resolve(npc,state){const id=npc?.def.id;const done=state?.done||[];if(id==="cipher")return done.includes("missing_glyph")?"unfinished_sentence":done.includes("cracked_signal")?"missing_glyph":npc.def.quest;if(done.includes("cracked_signal")){if(id==="kaizen")return "false_footprints";if(id===(isEcho7?"lumi":"echo7"))return "a_voice_not_an_order";}return npc?.def.quest;}
+  function resolve(npc,state){const id=npc?.def.id;const done=state?.done||[];if(id==="cipher")return done.includes("listening_wall")?"knowledge_shared":done.includes("unfinished_sentence")?"listening_wall":done.includes("missing_glyph")?"unfinished_sentence":done.includes("cracked_signal")?"missing_glyph":npc.def.quest;if(done.includes("cracked_signal")){if(id==="kaizen")return done.includes("heat_of_the_hunt")?"not_alone":done.includes("false_footprints")?"heat_of_the_hunt":"false_footprints";if(id===(isEcho7?"lumi":"echo7"))return done.includes("permission_to_leave")?"i_chose":done.includes("a_voice_not_an_order")?"permission_to_leave":"a_voice_not_an_order";}return npc?.def.quest;}
   const sub = (s) => (s || "").replaceAll("{{player}}", playerName);
   const speakerOf = (id) => data.speakers[id] || { name: id, color: "#c98bff" };
 
@@ -221,7 +221,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
     currentNode = node;
     applySet(node.set);
     const choices = (node.choices || []).filter((c) => flags.test(c.if) && (!c.only || (c.only === "echo7") === isEcho7));
-    showLine(node.speaker === "lumi" && currentNpc?.def.id === "echo7" && id.startsWith("a_voice_not_an_order") ? "echo7" : node.speaker, node.text, { choices });
+    showLine(node.speaker === "lumi" && currentNpc?.def.id === "echo7" && /^(a_voice_not_an_order|permission_to_leave|i_chose)/.test(id) ? "echo7" : node.speaker, node.text, { choices });
     if (node.event?.questStart) {
       const q = data.quest && data.quest.id === node.event.questStart ? data.quest : { id: node.event.questStart };
       emitStoryEvent("questStart", { id: q.id, title: q.title || q.id, summary: q.summary || "" });
@@ -231,11 +231,12 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
     currentNpc = npc;
     const state=window.__quests?.getState(); const id=npc.def.id;
     const qid=resolve(npc,state);
+    if(["copy_terminal","consent_machine","evacuee_a","evacuee_b"].includes(id)){runNode(id+"_choice");return;}
     if(id==="shelter_resident" && state?.accepted.a_voice_not_an_order?.objective?.npc===id){runNode("resident_consent");return;}
     if(id==="shelter_keeper"&&state?.accepted.offline_delivery?.objective?.npc===id){runNode("shelter_delivery");return;}
     if(qid&&state){const q=state.accepted[qid];
       if(state.available.includes(qid)){runNode(qid+"_offer");return;}
-      if((state.done.includes(qid)||q?.objective?.type==="talk"&&(q.objective.npc===id || qid==="a_voice_not_an_order"&&id==="echo7"&&q.objective.npc==="lumi")&&!(qid==="missing_glyph"&&q.step===0))&&!flags.has(qid+"_exchange")){runNode(qid+"_complete");return;}
+      if((state.done.includes(qid)||q?.objective?.type==="talk"&&(q.objective.npc===id || ["a_voice_not_an_order","permission_to_leave","i_chose"].includes(qid)&&id==="echo7"&&q.objective.npc==="lumi")&&!(qid==="missing_glyph"&&q.step===0))&&!flags.has(qid+"_exchange")){runNode(qid+"_complete");return;}
       if(q&&data.nodes[qid+"_mid"]){runNode(qid+"_mid");return;}
       if(npc.def.quest){runNode(id+"_idle");return;}
     }
@@ -245,10 +246,10 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   function closeConversation() {
     const npc = currentNpc?.def?.id;
     const qid=resolve(currentNpc,window.__quests?.getState());
-    const consentOK=npc!=="shelter_resident"||currentNode===data.nodes.resident_yes;
+    const consentOK=(npc!=="shelter_resident"||currentNode===data.nodes.resident_yes)&&(!["copy_terminal","consent_machine","evacuee_a","evacuee_b"].includes(npc)||currentNode===data.nodes[npc+"_yes"]||currentNode===data.nodes[npc+"_leave"]);
     if(qid && currentNode===data.nodes[qid+"_complete2"])flags.set(qid+"_exchange",true);
     currentNode = null; currentNpc = null; hideBox();
-    if (npc && consentOK) emitStoryEvent("talk", { type: "talk", npc: npc === "echo7" && qid === "a_voice_not_an_order" ? "lumi" : npc });
+    if (npc && consentOK) emitStoryEvent("talk", { type: "talk", npc: npc === "echo7" && ["a_voice_not_an_order","permission_to_leave","i_chose"].includes(qid) ? "lumi" : npc });
   }
   function talkTo(id) {
     const npc = npcs.find((n) => n.def.id === id);
@@ -316,6 +317,8 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
         orb.position.y = 1.5; parts.orb = orb;
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.012, 6, 28), new THREE.MeshBasicMaterial({ color: def.tint }));
         ring.position.y = 1.5; holder.add(ring); parts.ring = ring;
+      } else if(def.kind==='owl'){
+        const owl=new THREE.Group();holder.add(owl);const body=outlined(new THREE.SphereGeometry(.22,10,8),toon('#52445e'),owl);body.scale.set(.8,1.2,.8);body.position.y=.65;for(const dx of [-.09,.09]){const eye=outlined(new THREE.SphereGeometry(.055,8,6),toon('#efc17c'),owl);eye.position.set(dx,.75,.17);}parts.fig=owl;
       } else {
         const built = buildToonFigure(THREE, def, toonGradient); holder.add(built.g); parts = built.tags; parts.fig = built.g;
         if (def.id === "kaizen") { // Kage waits at her side: small placeholder wolf
@@ -409,7 +412,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
       if(!npc.holder.visible){npc.chip.dataset.on="false";continue;}
       const wp = npc.holder.position;
       const d = Math.hypot(wp.x - px, wp.z - pz);
-      if (npc.def.kind === "figure") {
+      if (npc.def.kind === "figure" || npc.def.kind === "owl") {
         const target = Math.atan2(px - wp.x, pz - wp.z);
         const near = d < 4.5 || currentNpc === npc;
         const goal = near ? target : (npc.def.id === "kaizen" || npc.def.id === "cipher" ? Math.atan2(-wp.x, -7.6 - wp.z) : Math.PI);

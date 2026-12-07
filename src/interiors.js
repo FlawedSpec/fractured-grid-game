@@ -6,7 +6,7 @@ export function createInteriors({THREE,group,region,characterRoot,camera,control
   const fade=document.createElement('div'); fade.id='fg-room-fade'; fade.hidden=true;
   document.body.append(button,fade);
   const css=document.createElement('style'); css.textContent=`#fg-enter{position:fixed;left:50%;bottom:calc(155px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;min-height:44px;min-width:44px;padding:8px 18px;background:var(--fg-glass,#21152e);color:var(--fg-ink,#fff);border:1px solid var(--fg-line,#9977bb);border-radius:12px;font-family:var(--fg-sans,sans-serif)}#fg-room-fade{position:fixed;inset:0;background:#10091d;z-index:9999;pointer-events:auto}@media(pointer:coarse){#fg-enter kbd{display:none}#fg-enter{bottom:calc(236px + env(safe-area-inset-bottom))}}`; document.head.append(css);
-  function box(parent,x,y,z,w,h,d,color,glow=false){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshToonMaterial({color,emissive:glow?color:0,emissiveIntensity:glow?0.8:0}));m.position.set(x,y,z);parent.add(m);return m;}
+  function box(parent,x,y,z,w,h,d,color,glow=false){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshToonMaterial({color,emissive:glow?color:0,emissiveIntensity:glow?0.25:0}));m.position.set(x,y,z);parent.add(m);return m;}
   function build(id,label,x,z,dir,w,d){
     const root=new THREE.Group();group.add(root);root.visible=false;
     const center=z-dir*d/2, walls=[];
@@ -15,19 +15,21 @@ export function createInteriors({THREE,group,region,characterRoot,camera,control
     wall(x-w/2,center,.22,d);wall(x+w/2,center,.22,d);wall(x,center-d/2,w,.22);wall(x,center+d/2,w,.22);
     const door=(parent,zz)=>{box(parent,x,1.15,zz,1.5,2.3,.12,'#8f65c7',true);box(parent,x,2.4,zz,1.9,.14,.22,'#ffce8a',true);};
     door(root,z-dir*.15);
-    if(id!=='shelter'){box(shell,x,1.6,center,w,3.2,d,'#21182f');door(shell,z+dir*.08);region.colliders.push({x,z:center,hx:w/2,hz:d/2,t:id});}
-    const light=new THREE.HemisphereLight('#ffe0c4','#554080',1.1);root.add(light);
-    const lamp=new THREE.PointLight('#ffc18a',9,16,2);lamp.position.set(x,3.4,center);root.add(lamp);
+    if(id!=='shelter'){box(shell,x,1.6,center,w,3.2,d,'#41334f');for(const dx of [-2,2]){box(shell,x+dx,1.65,z+dir*.06,1.25,1.15,.12,'#c19a72',true);box(shell,x+dx,1.65,z+dir*.14,.08,1.2,.12,'#49354e');box(shell,x+dx,1.65,z+dir*.14,1.3,.08,.12,'#49354e');}box(shell,x,2.75,z+dir*.32,w,.18,.8,'#70516e');door(shell,z+dir*.08);region.colliders.push({x,z:center,hx:w/2,hz:d/2,t:id});}
+    const light=new THREE.HemisphereLight('#ffe0c4','#554080',.85);root.add(light);
+    for(const dx of [-1.8,1.8]){const lamp=new THREE.PointLight('#ffc18a',.3,7,2);lamp.position.set(x+dx*.55,2.3,center);root.add(lamp);box(root,x+dx*.55,2.3,center,.22,.32,.22,'#c99a6e',false);}
     const furniture=(a,b,ww,dd)=>{box(root,a,.42,b,ww,.84,dd,'#78516a');walls.push({x:a,z:b,hx:ww/2,hz:dd/2});};
-    furniture(x-w/2+.85,center,1.1,2);furniture(x+w/2-.85,center,1.1,2);
+    for(const dx of [-2.35,2.35]){furniture(x+dx,center+dir*1.1,.65,1.4);box(root,x+dx,.9,center+dir*1.1,.62,.12,1.35,'#b28a87');for(let i=0;i<3;i++){box(root,x+dx,1.1+i*.23,center+dir*1.1,.5,.12,.24,'#a57c69');}box(root,x+dx,1.55,center-dir*1.2,.55,.12,1.4,'#87647b');for(let i=0;i<3;i++)box(root,x+dx,1.72,center-dir*1.7+i*.45,.22,.25,.22,'#bc957a');}
     box(root,x,.015,center,2.2,.03,2.4,'#694b82');
-    if(id!=='tea'){wall(x-w/2+1,center+dir*1.5,2,.15);if(id==='safehouse')wall(x+w/2-1,center-dir*1.5,2,.15);}
-    const prop={x:x,z:center-dir*(d/2-1),node:id+'_inspect'};box(root,prop.x,.55,prop.z,1,.95,.65,'#a66cc5',true);walls.push({x:prop.x,z:prop.z,hx:.5,hz:.325});
+    if(id==='shelter'||id==='relay'||id==='transit')wall(x-w/2+.6,center+dir*.3,1.2,.15);
+    const prop={x:x,z:id==='safehouse'?center:center-dir*(d/2-.65),node:id+'_inspect'};box(root,prop.x,.55,prop.z,1,.95,.65,'#a66cc5',true);walls.push({x:prop.x,z:prop.z,hx:.5,hz:.325});
     rooms[id]={id,label,x,z,dir,d,w,root,walls,prop};
   }
   build('shelter','Shelter',12,34.5,-1,6,7);
-  build('safehouse','Safehouse',-5,-22,1,6,8);
+  build('safehouse','Cipher’s Safehouse',-5,-22,1,6,8);
   build('tea','Tea House',-16,13,-1,6,6);
+  build('relay','Relay Annex',60,-8,1,6,8);
+  build('transit','Transit Annex',30,50,1,6,8);
   /* Hide the door prompt while the journal or the settings panel is open. */
   function uiBlocked(){const j=document.querySelector('.fg-journal');if(j&&!j.hidden)return true;const sp=document.querySelector('#hud-settings-panel');return !!sp&&!sp.hidden;}
   function label(){const el=document.querySelector('#world-hud strong');if(el)el.textContent=(current?(current.id==='safehouse'?'Cipher’s Safehouse':current.label):'Neon Plaza')+' · Fractured Grid';}

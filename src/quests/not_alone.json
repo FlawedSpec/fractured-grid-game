@@ -1,0 +1,54 @@
+{
+  "id": "not_alone",
+  "title": "Not Alone",
+  "zone": "Transit Court transfer depot",
+  "summary": "Coordinate the rescue rather than rush after the lead.",
+  "giver": "kaizen",
+  "requires": [
+    "heat_of_the_hunt"
+  ],
+  "npcs": {},
+  "objectives": [
+    {
+      "type": "goto",
+      "x": 30,
+      "z": 56,
+      "r": 1.2,
+      "text": "Reach the depot lane"
+    },
+    {
+      "type": "talk",
+      "npc": "witness",
+      "text": "Talk to the trapped witness"
+    },
+    {
+      "type": "defeat",
+      "enemy": "glitch_drone",
+      "count": 2,
+      "text": "Defeat the response squad",
+      "spawn": {
+        "x": 29,
+        "z": 57,
+        "points": [
+          {
+            "x": 29,
+            "z": 57
+          },
+          {
+            "x": 32,
+            "z": 57
+          }
+        ]
+      }
+    },
+    {
+      "type": "talk",
+      "npc": "kaizen",
+      "text": "Return to the giver"
+    }
+  ],
+  "reward": {
+    "text": "Witness testimony and cautious alliance"
+  },
+  "complete": "Witness testimony and cautious alliance"
+}

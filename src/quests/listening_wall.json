@@ -1,0 +1,60 @@
+{
+  "id": "listening_wall",
+  "title": "The Listening Wall",
+  "zone": "Lowline Relay / Relay Annex",
+  "summary": "Reconnect isolated terminals in order. A surge may require a manual disconnect.",
+  "giver": "cipher",
+  "requires": [
+    "unfinished_sentence"
+  ],
+  "npcs": {},
+  "objectives": [
+    {
+      "type": "goto",
+      "x": 60,
+      "z": -10.4,
+      "r": 1.2,
+      "text": "Enter Relay Annex",
+      "room": "relay"
+    },
+    {
+      "type": "collect",
+      "item": "terminal_trace",
+      "count": 3,
+      "spawn": [
+        {
+          "x": 58.5,
+          "z": -12
+        },
+        {
+          "x": 61.5,
+          "z": -13
+        },
+        {
+          "x": 60,
+          "z": -14
+        }
+      ],
+      "ordered": true,
+      "text": "Reconnect terminals in order",
+      "room": "relay"
+    },
+    {
+      "type": "goto",
+      "x": 60,
+      "z": -14.5,
+      "r": 1.2,
+      "text": "Manually disconnect the feedback surge",
+      "room": "relay"
+    },
+    {
+      "type": "talk",
+      "npc": "cipher",
+      "text": "Return to the giver"
+    }
+  ],
+  "reward": {
+    "text": "Suppression signature"
+  },
+  "complete": "Suppression signature"
+}

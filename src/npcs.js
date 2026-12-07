@@ -18,7 +18,7 @@ export function buildFigure(THREE, def, gradient) {
   if(def.id==='wall_keeper')for(const sign of [-1,1])box(.17,.15,.18,accent,sign*.37,.79,0);
   if(def.id==='watcher'||def.id==='shelter_keeper')box(.18,.25,.17,accent,.37,.79,.18);
   if(def.id==='kaizen'){const blade=box(.065,.9,.08,accent,.39,.75,-.17);blade.rotation.z=-.3;}
-  if(def.id==='cipher'){tags.book=box(.34,.05,.26,accent,0,1.12,.38);tags.owl=ball(.12,dark,.28,1.55,0);for(const sign of [-1,1]){const eye=ball(.035,accent,.28+sign*.05,1.58,.10);tags.owl.attach(eye);}}
+  if(def.id==='cipher'){tags.book=box(.34,.05,.26,accent,0,1.12,.38);}
   return {g,tags};
 }
 export function questMark(THREE){
