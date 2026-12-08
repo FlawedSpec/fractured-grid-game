@@ -12,10 +12,11 @@ import { loadKaizenVrm } from "./kaizenvrm.js";
 import { loadCustomVrm } from "./customvrm.js";
 import { createProceduralHair } from "./custom.js";
 import { createPostFx } from "./lowline/postfx.js";
+import { createCreatorFraming } from "./creatorframe.js";
 import "./kaizenpower.js";
 import { createEcho7 } from "./echo7.js";
 import {
-  CUSTOM_STORAGE_KEY, DEFAULT_CUSTOM_LOOK, HAIR_COLOR_PRESETS, HAIRSTYLE_PRESETS, SKIN_TONE_PRESETS,
+  CUSTOM_STORAGE_KEY, DEFAULT_CUSTOM_LOOK, EYE_COLOR_PRESETS, HAIR_COLOR_PRESETS, HAIRSTYLE_PRESETS, SKIN_TONE_PRESETS,
   createCustomFigure, applyCustomLook, loadCustomLook, saveCustomLook, randomCustomLook
 } from "./custom.js";
 import { createWorld } from "./world.js";
@@ -204,7 +205,7 @@ function updateControlState() {
   ]) document.getElementById(id).value = customLook[key];
   nameInput.value = customLook.name;
   document.querySelectorAll("[data-swatch-type]").forEach((button) => {
-    const key = button.dataset.swatchType === "hair" ? "hairColor" : "skinTone";
+    const key = SWATCH_KEYS[button.dataset.swatchType];
     button.setAttribute("aria-pressed", button.dataset.color.toLowerCase() === customLook[key].toLowerCase() ? "true" : "false");
   });
 }
@@ -233,7 +234,7 @@ function createSwatches(container, presets, type) {
     button.title = preset.name;
     button.setAttribute("aria-pressed", "false");
     button.addEventListener("click", () => {
-      customLook[type === "hair" ? "hairColor" : "skinTone"] = preset.color;
+      customLook[SWATCH_KEYS[type]] = preset.color;
       updateControlState();
       persistLook();
     });
@@ -242,6 +243,8 @@ function createSwatches(container, presets, type) {
 }
 createSwatches(document.querySelector("#hair-swatches"), HAIR_COLOR_PRESETS, "hair");
 createSwatches(document.querySelector("#skin-swatches"), SKIN_TONE_PRESETS, "skin");
+const SWATCH_KEYS = { hair: "hairColor", skin: "skinTone", eye: "eyeColor" };
+createSwatches(document.querySelector("#eye-swatches"), EYE_COLOR_PRESETS, "eye");
 
 function persistLook() {
   customLook.name = nameInput.value.slice(0, 16).trim();
@@ -543,6 +546,20 @@ function resize() {
 window.addEventListener("resize", resize, { passive: true });
 resize();
 
+/* Session 28: frame the creator preview in the screen area not covered by the editor (phone bottom sheet / side panel). */
+const creatorFraming = createCreatorFraming({ camera, controls, characterRoot, getFigure: () => customVrm || customFigure, isWorldActive: () => world.isActive(), editor });
+window.__creatorFraming = creatorFraming;
+/* Session 28: eye-colour editing zooms the creator preview to the face; any other look option returns to full body. */
+{
+  const eyeCtl = document.querySelector("#eye-color")?.closest(".control");
+  const lookRoot = document.querySelector("#editor-body");
+  const isEye = (t) => !!(eyeCtl && t instanceof Node && eyeCtl.contains(t)) || !!(t instanceof Element && t.closest('[data-swatch-type="eye"]'));
+  const onLook = (e) => { if (isEye(e.target)) creatorFraming.focusFace(0); else if (e.target instanceof Element && e.target.closest(".control, .ability-tabs")) creatorFraming.focusBody(); };
+  lookRoot?.addEventListener("pointerdown", onLook, true);
+  lookRoot?.addEventListener("input", onLook, true);
+  lookRoot?.addEventListener("focusin", onLook, true);
+  document.querySelector(".editor-header")?.addEventListener("click", (e) => { if (e.target instanceof Element && e.target.closest('[data-tab]')) creatorFraming.focusBody(); }, true);
+}
 let lastCombatRoom = null;
 function animate() {
   requestAnimationFrame(animate);
@@ -573,6 +590,7 @@ function animate() {
     ring.material.opacity = 0.72 + Math.sin(time * 2.1) * 0.2;
     controls.update();
   }
+  creatorFraming.update(); /* Session 28: frames the creator preview; clears the view offset once the world is active */
   if (world.isActive()) {
     if (!syncedRegion && world.region) { syncedRegion = true; syncGfx(); world.warmInteriors(() => postfx.precompile()); }
     const shake=combat.getShake();

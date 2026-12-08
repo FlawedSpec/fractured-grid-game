@@ -111,6 +111,42 @@
     .joystick { background:rgba(24,14,37,.18); border-color:var(--fg-line); }
     .joystick-base { background:transparent; border-color:rgba(221,201,255,.18); }
     .joystick-stick { background:rgba(173,150,219,.25); box-shadow:none; }
+    /* Session 28: phone creator layout. "Create your player" label is redundant (status shows the name) and, with
+       "Enter the Grid", formed two cards floating over the character. Hide the label, dock Enter in the editor header. */
+    .character-select { display:none; }
+    #enter-world { position:fixed; z-index:5; }
+    .editor-header .editor-actions { display:flex; align-items:center; gap:6px; margin-left:auto; }
+    .editor-header .editor-actions #enter-world { position:static; min-height:44px; padding:8px 12px; white-space:nowrap; border-color:rgba(169,236,235,.45); background:rgba(40,70,80,.45); }
+    /* Phone portrait: bottom sheet ~46% tall so the character preview gets the top half. */
+    @media (max-width:699px) and (min-height:600px) {
+      .editor-panel { max-height:46dvh; border-radius:18px; }
+      body.editor-visible .bottom-ui { display:none; }
+      .editor-header { gap:6px; padding:4px 8px; }
+      .editor-header .editor-title { display:none; }
+      .editor-header .editor-actions .editor-button, .editor-header .editor-actions #enter-world { min-width:0; padding-inline:10px; font-size:13px; }
+      .editor-body { padding:8px 10px max(10px,env(safe-area-inset-bottom)); }
+    }
+    /* Phone landscape: options become a right-hand side panel so the character keeps the full height on the left. */
+    @media (orientation:landscape) and (max-height:599px) {
+      .editor-panel { top:max(8px,env(safe-area-inset-top)); right:max(8px,env(safe-area-inset-right)); bottom:max(8px,env(safe-area-inset-bottom)); left:auto; width:min(430px,50vw); max-height:none; border-radius:18px; }
+      .editor-panel[data-open="false"] { bottom:auto; height:auto; }
+      body.editor-visible .bottom-ui { display:none; }
+      .editor-header { gap:6px; padding:4px 8px; }
+      .editor-header .editor-title { display:none; }
+      .editor-header .editor-actions .editor-button, .editor-header .editor-actions #enter-world { min-width:0; padding-inline:10px; font-size:13px; }
+      .control-grid { grid-template-columns:1fr 1fr; }
+    }
+    /* Desktop side panel is only ~370px wide: drop the redundant title and tighten the header so Enter + Collapse fit. */
+    @media (min-width:700px) and (min-height:600px) {
+      .editor-header { gap:8px; padding-inline:10px; }
+      .editor-header .editor-title { display:none; }
+      .editor-header .editor-actions .editor-button, .editor-header .editor-actions #enter-world { min-width:0; padding-inline:11px; }
+      .editor-header .ability-tabs .choice-button { min-width:0; padding-inline:7px; }
+      .editor-header .ability-tabs { gap:4px !important; }
+      .editor-header .editor-actions #enter-world { padding-inline:9px; }
+      .editor-header .editor-actions .editor-button { min-width:104px; } /* same width for Collapse / Customize so the header never reflows */
+    }
+    body.world-mode #enter-world { display:none !important; }
   </style>
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/", "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.5.5/lib/three-vrm.module.min.js", "@pixiv/three-vrm-animation": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm-animation@3.5.5/lib/three-vrm-animation.module.min.js" } }
@@ -122,15 +158,14 @@
   <div class="bottom-ui" id="bottom-ui">
     <div class="character-select">Create your player</div>
     <div class="hint" id="hint">Drag to spin · pinch or scroll to zoom</div>
-    <button class="world-button" id="enter-world" type="button">Enter the Grid</button>
   </div>
   <section class="editor-panel" id="editor-panel" aria-label="Character editor" data-visible="false" data-open="false">
-    <header class="editor-header"><h2 class="editor-title">Customize character</h2><button class="editor-button" type="button" id="editor-toggle" aria-expanded="false">Customize</button></header>
+    <header class="editor-header"><h2 class="editor-title">Customize character</h2><div class="editor-actions"><button class="world-button" id="enter-world" type="button">Enter the Grid</button><button class="editor-button" type="button" id="editor-toggle" aria-expanded="false">Customize</button></div></header>
     <div class="editor-body" id="editor-body"><div class="control-grid">
       <label class="control full"><span class="control-label">Character name</span><input class="text-input" id="name-input" type="text" maxlength="16" autocomplete="off" placeholder="Custom"></label>
       <div class="control full"><span class="control-label">Hairstyle</span><div class="choices scroll-row" data-choice-group="hairstyle" id="hairstyle-choices"></div></div>
       <label class="control full"><span class="control-label">Hair color</span><div class="color-row"><div class="swatches scroll-row" id="hair-swatches" aria-label="Hair color presets"></div><input class="color-input" id="hair-color" type="color" aria-label="Custom hair color"></div></label>
-      <label class="control"><span class="control-label">Eye color</span><input class="color-input" id="eye-color" type="color" aria-label="Eye color"></label>
+      <label class="control full"><span class="control-label">Eye color</span><div class="color-row"><div class="swatches scroll-row" id="eye-swatches" aria-label="Eye color presets"></div><input class="color-input" id="eye-color" type="color" aria-label="Custom eye color"></div></label>
       <div class="control full"><span class="control-label">Skin tone</span><div class="color-row"><div class="swatches scroll-row" id="skin-swatches" aria-label="Skin tone presets"></div><input class="color-input" id="skin-color" type="color" aria-label="Custom skin tone"></div></div>
       <div class="control full"><span class="control-label">Outfit</span><div class="choices" data-choice-group="outfit"><button class="choice-button" type="button" data-value="armor">Armor</button><button class="choice-button" type="button" data-value="jacket">Jacket</button><button class="choice-button" type="button" data-value="techwear">Techwear</button></div></div>
       <label class="control"><span class="control-label">Outfit primary</span><input class="color-input" id="outfit-primary" type="color" aria-label="Outfit primary color"></label>

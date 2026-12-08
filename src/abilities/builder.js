@@ -41,7 +41,7 @@ export function mountBuilder({ preview, onConfirm }) {
     const r = document.createElement("div"); r.className = "choices"; r.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;padding:4px 0"; wrap.append(r);
     for (const item of items) {
       const b = button(r, text(item), () => { pick(item); render(); });
-      b.dataset.id = item.id; b.style.minHeight = "40px"; b.setAttribute("aria-pressed", String(selected(item)));
+      b.dataset.id = item.id; b.style.minHeight = "44px"; b.setAttribute("aria-pressed", String(selected(item)));
     }
     const chosen = items.find(selected);
     if (desc && chosen) { const d = document.createElement("div"); d.className = "ability-desc"; d.style.cssText = "font-size:11px;opacity:.7;padding:0 2px 2px"; d.textContent = desc(chosen); wrap.append(d); }
@@ -80,10 +80,10 @@ export function mountBuilder({ preview, onConfirm }) {
     const color = document.createElement("input");
     for (const x of SOURCES) {
       const b = document.createElement("button"); b.type = "button"; b.className = "ability-swatch"; b.dataset.id = x.tint; b.title = label(x.id); b.setAttribute("aria-label", "Tint " + label(x.id));
-      b.style.cssText = `width:40px;height:40px;border-radius:50%;background:${x.tint};border:2px solid ${draft.tint.toLowerCase() === x.tint.toLowerCase() ? "#fff" : "rgba(255,255,255,.2)"};padding:0;cursor:pointer`;
+      b.style.cssText = `width:44px;height:44px;border-radius:50%;background:${x.tint};border:2px solid ${draft.tint.toLowerCase() === x.tint.toLowerCase() ? "#fff" : "rgba(255,255,255,.2)"};padding:0;cursor:pointer`;
       b.onclick = () => { draft.tint = x.tint; color.value = x.tint; render(); }; sw.append(b);
     }
-    color.type = "color"; color.value = draft.tint; color.setAttribute("aria-label", "Custom tint"); color.style.cssText = "width:44px;height:36px;border:0;background:none;padding:0";
+    color.type = "color"; color.value = draft.tint; color.setAttribute("aria-label", "Custom tint"); color.style.cssText = "width:44px;height:44px;border:0;background:none;padding:0";
     color.oninput = () => { draft.tint = color.value; }; color.onchange = () => render(); sw.append(color); panel.append(tint);
 
     const b = budget(draft);

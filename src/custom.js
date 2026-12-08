@@ -30,6 +30,11 @@ export const HAIRSTYLE_PRESETS = [
   { id: "bob", label: "Bob" }
 ];
 
+export const EYE_COLOR_PRESETS = [
+  { name: "Teal", color: "#65d9d1" }, { name: "Sky blue", color: "#79a9ff" }, { name: "Violet", color: "#c286ff" },
+  { name: "Green", color: "#83c777" }, { name: "Amber", color: "#cc8b67" }, { name: "Ice", color: "#b6d7ef" },
+  { name: "Crimson", color: "#e0304a" }, { name: "Gold", color: "#e0b040" }
+];
 export const HAIR_COLOR_PRESETS = [
   { name: "Jet black", color: "#141210", group: "natural" },
   { name: "Soft black", color: "#2a241f", group: "natural" },
