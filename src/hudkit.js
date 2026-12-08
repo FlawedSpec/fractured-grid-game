@@ -60,7 +60,8 @@ const CSS = `
 .fg-down b{display:block;font-size:20px;letter-spacing:.24em;color:#ff7bb5}
 .fg-down span{font-weight:500;font-size:12px;opacity:.8}
 .fg-dmg{left:0;top:0;font:800 16px system-ui,sans-serif;color:#fff;text-shadow:0 0 6px #b84cff,0 2px 0 #3a1260;will-change:transform,opacity}
-.fg-dmg.me{color:#ff7bb5}
+.fg-dmg.me{color:#ff7bb5;font-size:22px;text-shadow:0 0 8px #ff2448,0 2px #451024}
+.fg-dmg.heavy{font-size:24px;color:#fff2a8;text-shadow:0 0 8px #ff9b39,0 2px #452010}
 @media(min-width:700px) and (min-height:600px){.fg-tracker{top:104px}.fg-bars{top:84px}}
 /* Night-glass HUD: retain the existing fixed layout and all fill hooks. */
 .fg-hud{font:500 13px/1.3 var(--fg-sans);letter-spacing:.025em;color:var(--fg-ink)}

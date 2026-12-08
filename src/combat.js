@@ -1,3 +1,4 @@
+import { createEnemyArt } from "./enemyart.js";
 /* Real-time action combat for Fractured Grid (cel-shaded, outlined).
    createCombat({ scene, THREE, camera, player, ui, onEvent, character, collides?, setFacing?, toonGradient?, bounds?, canvas? })
      -> { update(dt,time), setActive(bool), spawnDrones(n,{x,z,radius}), spawn(enemyId,{x,z}), onQuestEvent(ev),
@@ -196,7 +197,8 @@ export function createCombat({
   const tmp2 = new THREE.Vector3();
   let idCounter = 1;
   let paused = false;
-  let kick = 0;
+  let kick = 0, hitstop=0, lastTarget=null;
+  const targetRing=new THREE.Mesh(G.ring,own(glow("#62eaff",.8))); targetRing.rotation.x=-Math.PI/2;targetRing.visible=false;root.add(targetRing);
   let attackers = 0;
 
   /* ---- helpers exposed to power kinds ---- */
@@ -221,28 +223,17 @@ export function createCombat({
     fx.push(f);
     return f;
   }
-  function spark(pos, color, n = 6, speed = 3) {
-    for (let i = 0; i < Math.min(n, touch ? 4 : 6); i++) {
-      const m = new THREE.Mesh(G.spark, sparkMat(color));
-      m.position.set(pos.x, (pos.y || 1) + 0.0, pos.z);
-      const a = Math.random() * Math.PI * 2, up = Math.random() * 0.8 + 0.2;
-      const v = new THREE.Vector3(Math.cos(a), up, Math.sin(a)).multiplyScalar(speed * (0.5 + Math.random()));
-      m.scale.setScalar(0.8 + Math.random() * 1.4);
-      addFx(m, 0.45, (f, dt) => { v.y -= 9 * dt; m.position.addScaledVector(v, dt); m.scale.multiplyScalar(1 - dt * 2.2); m.rotation.x += dt * 8; });
+  const particlePool=Array.from({length:96},()=>({obj:new THREE.Mesh(G.spark,own(new THREE.MeshBasicMaterial())),v:new THREE.Vector3(),life:0}));
+  const wavePool=Array.from({length:12},()=>({obj:new THREE.Mesh(G.ring,own(glow('#ffffff'))),life:0,radius:1}));
+  for(const f of [...particlePool,...wavePool]){f.obj.visible=false;root.add(f.obj);}
+  function spark(pos,color,n=6,speed=3,shards=false){
+    for(let i=0;i<Math.min(n,[4,10,22][tier()]);i++){
+      const f=particlePool.find(p=>p.life<=0);if(!f)break;
+      const a=Math.random()*Math.PI*2;f.life=f.max=shards?.65:.32;f.obj.visible=true;f.obj.geometry=shards?G.shard:G.spark;f.obj.material.color.set(color);f.obj.position.set(pos.x,pos.y||1,pos.z);f.v.set(Math.cos(a),.4+Math.random(),Math.sin(a)).multiplyScalar(speed*(.5+Math.random()));f.obj.scale.set(.7,2.2,.7);f.obj.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),f.v.clone().normalize());
     }
   }
-  function shockwave(pos, radius, color) {
-    const m = new THREE.Mesh(G.ring, glow(color, 0.9));
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(pos.x, 0.06, pos.z);
-    m.scale.setScalar(0.3);
-    const mat = m.material;
-    addFx(m, 0.5, (f) => { const k = 1 - f.life / f.max; m.scale.setScalar(0.3 + (radius - 0.3) * (1 - Math.pow(1 - k, 3))); mat.opacity = 0.9 * (1 - k); });
-    const fm = m.clone();
-    fm.material = glow(color, 0.18); fm.geometry = G.disc; fm.scale.setScalar(0.3);
-    const fmat = fm.material;
-    addFx(fm, 0.5, (f) => { const k = 1 - f.life / f.max; fm.scale.setScalar(0.3 + (radius - 0.3) * (1 - Math.pow(1 - k, 3))); fmat.opacity = 0.18 * (1 - k); });
-  }
+  function shockwave(pos,radius,color){const f=wavePool.find(p=>p.life<=0);if(!f)return;f.life=.5;f.radius=radius;f.obj.visible=true;f.obj.material.color.set(color);f.obj.material.opacity=.9;f.obj.position.set(pos.x,.06,pos.z);f.obj.rotation.x=-Math.PI/2;f.obj.scale.setScalar(.3);}
+  function tickPools(dt){for(const f of particlePool){if(f.life<=0)continue;f.life-=dt;f.obj.visible=f.life>0;f.v.y-=9*dt;f.obj.position.addScaledVector(f.v,dt);f.obj.scale.multiplyScalar(Math.max(.1,1-dt*2));}for(const f of wavePool){if(f.life<=0)continue;f.life-=dt;f.obj.visible=f.life>0;f.obj.scale.setScalar(.3+(f.radius-.3)*(1-Math.pow(Math.max(0,f.life/.5),3)));f.obj.material.opacity=Math.max(0,f.life/.5);}}
   function floatText(pos, text, cls = "") {
     const node = el("div", "fg-hud fg-dmg " + cls, text);
     document.body.appendChild(node);
@@ -261,41 +252,18 @@ export function createCombat({
       projV.project(camera);
       const visible = projV.z < 1;
       d.node.style.opacity = visible ? String(1 - Math.pow(d.t / 0.9, 2)) : "0";
-      d.node.style.transform = `translate(${(projV.x * 0.5 + 0.5) * w - 10}px,${(-projV.y * 0.5 + 0.5) * h}px) scale(${1 + Math.max(0, 0.25 - d.t)})`;
+      d.node.style.transform = `translate(${(projV.x * 0.5 + 0.5) * w - 10}px,${(-projV.y * 0.5 + 0.5) * h}px) scale(${1 + Math.max(0, 0.55 - d.t*3)})`;
     }
   }
 
   /* ---------------- enemies ---------------- */
-  function buildDrone(def) {
-    const c = def.colors;
+  const buildArt = createEnemyArt(THREE, own, gradient);
+  const tier = () => window.__postfx?.minimal ? 0 : window.__postfx?.quality === "low" ? 1 : 2;
+  function buildDrone(def, id) {
     const g = new THREE.Group();
-    const body = toon(c.body, c.accent, 0.35);
-    const accent = toon(c.accent, c.accent, 1.1);
-    const eyeMat = new THREE.MeshBasicMaterial({ color: c.eye });
-    const haloMat = glow(c.accent, 0.75);
-    const core = new THREE.Mesh(G.core, body); core.scale.set(1, 1.25, 1);
-    const coreHull = new THREE.Mesh(G.core, hullMat); coreHull.scale.set(1.14, 1.4, 1.14); coreHull.renderOrder = -1;
-    const eye = new THREE.Mesh(G.eye, eyeMat); eye.position.set(0, 0.04, 0.28); eye.scale.set(1.5, 0.8, 0.6);
-    const bladeL = new THREE.Mesh(G.blade, accent); bladeL.position.set(-0.42, 0.05, -0.02); bladeL.rotation.z = 0.35;
-    const bladeR = new THREE.Mesh(G.blade, accent); bladeR.position.set(0.42, 0.05, -0.02); bladeR.rotation.z = -0.35;
-    const hullL = new THREE.Mesh(G.blade, hullMat); hullL.position.copy(bladeL.position); hullL.rotation.copy(bladeL.rotation); hullL.scale.set(1.12, 3, 1.25); hullL.renderOrder = -1;
-    const hullR = new THREE.Mesh(G.blade, hullMat); hullR.position.copy(bladeR.position); hullR.rotation.copy(bladeR.rotation); hullR.scale.set(1.12, 3, 1.25); hullR.renderOrder = -1;
-    const halo = new THREE.Mesh(G.halo, haloMat); halo.rotation.x = Math.PI / 2; halo.position.y = -0.2;
-    const shadow = new THREE.Mesh(G.disc, new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.35, depthWrite: false }));
-    shadow.rotation.x = -Math.PI / 2;
-    const body3d = new THREE.Group();
-    if(def.humanoid){
-      const torso=new THREE.Mesh(G.guardTorso,body); torso.position.y=0.05;
-      const head=new THREE.Mesh(G.guardHead,accent); head.position.y=0.68; head.scale.set(0.9,1.05,0.8);
-      const visor=new THREE.Mesh(G.blade,eyeMat); visor.scale.set(0.65,1.1,0.5); visor.position.set(0,0.68,0.19);
-      const armL=new THREE.Mesh(G.guardLimb,body); armL.position.set(-0.34,0.03,0); armL.rotation.z=-0.18;
-      const armR=new THREE.Mesh(G.guardLimb,body); armR.position.set(0.34,0.03,0); armR.rotation.z=0.18;
-      const legL=new THREE.Mesh(G.guardLimb,body); legL.position.set(-0.16,-0.62,0);
-      const legR=new THREE.Mesh(G.guardLimb,body); legR.position.set(0.16,-0.62,0);
-      body3d.add(torso,head,armL,armR,legL,legR); if(!def.boss)body3d.add(visor);
-      if(def.boss){body3d.scale.set(1.45,1.65,1.35);head.scale.set(1.05,1.35,.95);} else if(def.heavy)body3d.scale.set(1.25,1.3,1.2);
-    } else body3d.add(core, coreHull, eye, bladeL, bladeR, hullL, hullR, halo);
-    g.add(body3d);
+    const art = buildArt(id, def), {body3d} = art;
+    const shadow = new THREE.Mesh(G.disc, new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.35,depthWrite:false}));
+    shadow.rotation.x=-Math.PI/2; g.add(body3d);
     // health bar
     const hb = new THREE.Group();
     const hbBg = new THREE.Mesh(G.bar, new THREE.MeshBasicMaterial({ color: "#12081c", depthTest: false, transparent: true }));
@@ -314,13 +282,13 @@ export function createCombat({
     const coneMesh = new THREE.Mesh(own(new THREE.CircleGeometry(vlen, 28, Math.PI / 2 - half, half * 2)), new THREE.MeshBasicMaterial({ color:"#f4c542", transparent:true, opacity:0.2, depthWrite:false, side:THREE.DoubleSide }));
     coneMesh.rotation.x = -Math.PI / 2; coneMesh.position.y = 0.04 - def.hover; coneMesh.renderOrder = 2;
     g.add(coneMesh);
-    return { g, body3d, mats: { body, accent, eyeMat, haloMat }, parts: { bladeL, bladeR, halo, eye, core }, shadow, hb, hbFill, alert, cone: coneMesh };
+    return { g, ...art, shadow, hb, hbFill, alert, cone: coneMesh };
   }
   function spawn(enemyId, pos, options = {}) {
     const def = ENEMIES[enemyId];
     const cap = options.quest ? (touch ? 6 : 8) : (touch ? 4 : 6);
     if (!def || enemies.filter(e=>e.state!=="dying").length >= cap) return null;
-    const m = buildDrone(def);
+    const m = buildDrone(def, enemyId);
     const suppliedPath=options.points || options.path || [];
     const patrolPath=suppliedPath.length ? suppliedPath.map(p=>({x:p.x,z:p.z})) : [
       {x:pos.x-1.3,z:pos.z-0.8},{x:pos.x+1.2,z:pos.z-0.8},{x:pos.x+1.2,z:pos.z+0.9},{x:pos.x-1.3,z:pos.z+0.9}
@@ -358,12 +326,12 @@ export function createCombat({
     if (e.state === "dying") return;
     e.hp -= dmg;
     if(e.def.boss && e.hp <= e.maxHp*0.52 && !e.phaseTwo){
-      e.phaseTwo=true; e.hp=Math.max(e.hp,e.maxHp*0.48); e.phaseSpeed=1.22; e.phaseDamage=1.12;
+      kick=Math.max(kick,.24); e.phaseTwo=true; e.hp=Math.max(e.hp,e.maxHp*0.48); e.phaseSpeed=1.22; e.phaseDamage=1.12;
       onEvent({type:"bossPhase",boss:e.type,phase:2});
       spawn("erasure_drone",{x:e.x-2,z:e.z+1},{quest:true,points:[{x:e.x-2,z:e.z+1},{x:e.x-3,z:e.z+3}]});
       spawn("erasure_scout",{x:e.x+2,z:e.z+1},{quest:true,points:[{x:e.x+2,z:e.z+1},{x:e.x+3,z:e.z+3}]});
     }
-    e.flash = 0.14;
+    e.m.visual.flash=1; e.flash = 0.09; e.flinch=.22; lastTarget=e; hitstop=Math.max(hitstop, e.def.boss||dmg>=20?.105:.065);
     e.m.hb.visible = true;
     const dx = e.x - from.x, dz = e.z - from.z, d = Math.hypot(dx, dz) || 1;
     e.kx += (dx / d) * knock;
@@ -371,29 +339,23 @@ export function createCombat({
     if (e.def.heavy && dmg >= 20) { e.stun = Math.max(e.stun, 1.15); e.state = "stunned"; if(e.attacking){e.attacking=false;attackers=Math.max(0,attackers-1);} }
     if (stun > 0) { e.stun = Math.max(e.stun, stun); e.state = "stunned"; if(e.attacking){e.attacking=false;attackers=Math.max(0,attackers-1);} }
     else if (e.state === "windup" || e.state === "strike") { e.state = "recover"; e.t = 0.5; e.attacking = false; }
-    floatText(tmp.set(e.x, e.def.hover + 0.4, e.z), String(Math.round(dmg)));
-    spark({ x: e.x, y: e.def.hover, z: e.z }, "#ffffff", 5, 3.5);
+    floatText(tmp.set(e.x, e.def.hover + 0.4, e.z), String(Math.round(dmg)), dmg>=20?"heavy":"");
+    spark({ x: e.x, y: e.def.hover, z: e.z }, "#ffffff", dmg>=20?22:12, 5);
     onEvent({ type: "hit", enemy: e.type, damage: dmg });
     if (e.hp <= 0) kill(e);
   }
   function kill(e) {
     e.state = "dying"; e.deathT = 0; if(e.attacking)attackers=Math.max(0,attackers-1); e.attacking = false;
     if(e.def.boss){ onEvent({type:"bossWithdraw",boss:e.type}); spark({x:e.x,y:e.def.hover,z:e.z},"#eaf5ff",18,4.5); }
-    else for (let i = 0; i < 10; i++) {
-      const m = new THREE.Mesh(G.shard, sparkMat(i % 2 ? e.def.colors.accent : e.def.colors.eye));
-      m.position.set(e.x, e.def.hover, e.z);
-      const a = Math.random() * Math.PI * 2;
-      const v = new THREE.Vector3(Math.cos(a) * 2.6, 1.5 + Math.random() * 2.5, Math.sin(a) * 2.6);
-      m.scale.setScalar(1 + Math.random() * 1.5);
-      addFx(m, 0.8, (f, dt) => { v.y -= 7 * dt; m.position.addScaledVector(v, dt); m.rotation.x += dt * 9; m.rotation.z += dt * 7; m.scale.multiplyScalar(1 - dt * 1.3); });
-    }
+    else spark({x:e.x,y:e.def.hover,z:e.z},e.def.colors.accent,18,4,true);
     shockwave({ x: e.x, z: e.z }, 1.6, e.def.colors.accent);
     P.en = Math.min(P.maxEn, P.en + 10);
     onEvent({ type: "defeat", enemy: e.type, id: e.id });
   }
   function disposeEnemy(e) {
+    if(e.tele){root.remove(e.tele);e.tele.userData.fill?.material.dispose(); e.tele.material.dispose();e.tele=null;}
     root.remove(e.m.g, e.m.shadow); if(e.def.boss)bossHud.hidden=true;
-    for (const m of Object.values(e.m.mats)) m.dispose(); e.m.alert.material.dispose(); e.m.cone?.material.dispose();
+    e.m.alert.material.dispose(); e.m.cone?.material.dispose();
     e.m.shadow.material.dispose();
     e.m.hb.children.forEach((c) => c.material.dispose());
     const i = enemies.indexOf(e);
@@ -430,28 +392,17 @@ export function createCombat({
     if (e.state === "dying") {
       e.deathT += dt;
       const k = e.deathT / 0.65;
-      if (e.def.boss) { /* Session 22: the Redactor withdraws (rises and dissolves) rather than dying */
-        m.body3d.visible = (Math.floor(e.deathT * 18) % 4) !== 0;
-        m.body3d.position.y = k * 4.5; m.body3d.scale.set(Math.max(0.2, 1 - k * 0.6), 1 + k * 0.3, Math.max(0.2, 1 - k * 0.6));
-        m.shadow.material.opacity = 0.35 * (1 - k);
-        if (k >= 1) disposeEnemy(e);
-        return;
-      }
-      m.body3d.visible = (Math.floor(e.deathT * 30) % 3) !== 0;
-      m.body3d.scale.set(1 + k * 0.4, Math.max(0.01, 1 - k), 1 + k * 0.4);
-      m.body3d.position.x = (Math.random() - 0.5) * 0.14 * (1 - k);
-      m.mats.body.emissive.set("#ffffff"); m.mats.body.emissiveIntensity = 1.5 * (1 - k);
-      m.hb.visible = false;
-      m.shadow.material.opacity = 0.35 * (1 - k);
-      if (k >= 1) disposeEnemy(e);
-      return;
+      m.visual.dissolve = tier() ? Math.min(1,k) : 0;
+      m.visual.flash=0; m.visual.glow=0;
+      m.outlines.forEach(o=>o.visible=false);
+      if (!tier()) m.body3d.scale.copy(m.baseScale).multiplyScalar(Math.max(.01,1-k));
+      if(def.boss)m.body3d.position.y=k*4.5;
+      m.hb.visible=false; m.shadow.material.opacity=.35*(1-k);
+      if(k>=1)disposeEnemy(e); return;
     }
     if (e.state === "stunned") {
       e.stun -= dt;
-      m.body3d.rotation.y += dt * 9;
-      m.mats.accent.color.set("#48e8ec"); m.mats.accent.emissive.set("#48e8ec");
-      m.mats.haloMat.color.set("#48e8ec");
-      if (e.stun <= 0) { e.state = e.spotted ? "chase" : "patrol"; if(!e.spotted){e.alert=0;e.alertSent=false;} m.mats.accent.color.set(def.colors.accent); m.mats.accent.emissive.set(def.colors.accent); m.mats.haloMat.color.set(def.colors.accent); }
+      if (e.stun <= 0) { e.state = e.spotted ? "chase" : "patrol"; if(!e.spotted){e.alert=0;e.alertSent=false;} }
     } else if (!P.down && P.hp > 0) {
       const playerDx = player.position.x - e.x, playerDz = player.position.z - e.z;
       const playerDist = Math.hypot(playerDx, playerDz) || 0.001;
@@ -500,7 +451,7 @@ export function createCombat({
         e.t -= dt;
         if(def.heavy) e.dir.set(playerDx/(playerDist||1),0,playerDz/(playerDist||1));
         moveEntity(e,-e.dir.x*.35*dt,-e.dir.z*.35*dt);
-        if(e.t<=0){e.state="strike";e.t=def.strikeDur;}
+        if(e.t<=0){e.state="strike";e.t=def.strikeDur;if(def.heavy){shockwave({x:e.x,z:e.z},def.hitRadius,"#ff354f");spark({x:e.x,y:.2,z:e.z},"#ffcf35",20,4);kick=Math.max(kick,.22);}}
       } else if (e.state === "strike") {
         e.t-=dt;
         moveEntity(e,e.dir.x*def.strikeSpeed*dt,e.dir.z*def.strikeSpeed*dt);
@@ -540,23 +491,15 @@ export function createCombat({
       m.cone.material.color.set(e.alert>=1?"#ff354f":e.alert>0.02?"#f4c542":"#9fb4d8"); m.cone.material.opacity = e.alert>=1 ? 0.42 : 0.2 + 0.18*e.alert; }
     const flap = Math.sin(e.phase * 18) * 0.25;
     m.parts.bladeL.rotation.z = 0.35 + flap; m.parts.bladeR.rotation.z = -0.35 - flap;
-    // glitch jitter
-    e.glitchT -= dt;
-    if (e.glitchT <= 0) { e.glitch = 0.08; e.glitchT = 0.7 + Math.random() * 1.4; }
-    if (e.glitch > 0) { e.glitch -= dt; m.parts.core.position.set((Math.random() - 0.5) * 0.18, (Math.random() - 0.5) * 0.1, 0); m.parts.eye.position.x = (Math.random() - 0.5) * 0.2; }
-    else { m.parts.core.position.set(0, 0, 0); m.parts.eye.position.x = 0; }
-    // windup telegraph glow + flash
-    const wind = e.state === "windup" ? 1 - Math.max(0, e.t) / def.windup : 0;
-    if (e.state !== "stunned") {
-      m.mats.eyeMat.color.set(wind > 0 ? (Math.floor(e.phase * 24) % 2 ? "#ffffff" : "#ff1f1f") : def.colors.eye);
-      m.mats.body.emissive.set(def.colors.accent);
-      m.mats.body.emissiveIntensity = 0.35 + wind * 1.2;
-    }
-    if (e.flash > 0) {
-      e.flash -= dt;
-      m.mats.body.emissive.set("#ffffff"); m.mats.body.emissiveIntensity = 2.2;
-      m.mats.accent.emissive.set("#ffffff"); m.mats.accent.emissiveIntensity = 2.2;
-    } else if (e.state !== "stunned") { m.mats.accent.emissive.set(def.colors.accent); m.mats.accent.emissiveIntensity = 1.1; }
+    const wind = e.state === "windup" ? 1-Math.max(0,e.t)/def.windup : 0;
+    e.flash=Math.max(0,e.flash-dt); e.flinch=Math.max(0,(e.flinch||0)-dt);
+    m.visual.flash=e.flash>0?1:0;
+    m.visual.tint.set(e.state==='stunned'?'#48e8ec':wind>.7?'#ff354f':wind?'#ffd54a':'#b9eaff');
+    m.visual.glow=wind*.8+(e.phaseTwo?.22:0)+(e.state==='stunned'?.25:0);
+    m.body3d.rotation.x=(e.flinch/.22)*(def.heavy?.13:.30)+(e.state==='stunned'?.12:0)-(wind*.12);
+    m.body3d.rotation.z=e.state==='stunned'?Math.sin(e.phase*8)*.08:0;
+    m.outlines.forEach(o=>o.visible=tier()===2);
+    m.tails.forEach((o,i)=>o.rotation.x=tier()?Math.sin(e.phase*4+i)*.12:0);
     if(e.def.boss){bossHud.hidden=false;bossHud.querySelector("b").textContent=e.def.name+(e.phaseTwo?" · PHASE 2":" · PHASE 1");bossHud.querySelector("i").style.width=Math.max(0,e.hp/(e.phaseTwo?e.maxHp*.52:e.maxHp)*100)+"%";}
     if (m.hb.visible) {
       const f = Math.max(0, e.hp / e.maxHp);
@@ -568,14 +511,14 @@ export function createCombat({
     if (e.state === "windup" && !e.tele) {
       const t = new THREE.Mesh(G.ring, glow("#ff2a55", 0.8));
       t.rotation.x = -Math.PI / 2;
-      e.tele = t; root.add(t);
+      e.tele = t; root.add(t); if(def.heavy){const fill=new THREE.Mesh(G.disc,glow("#ffcf35",.16));t.add(fill);t.userData.fill=fill;}
     }
     if (e.tele) {
       if (e.state === "windup") {
         e.tele.position.set(e.x + e.dir.x * 0.9, 0.05, e.z + e.dir.z * 0.9);
         e.tele.scale.setScalar(def.hitRadius * (0.5 + 0.5 * wind));
-        e.tele.material.opacity = 0.35 + 0.55 * wind;
-      } else { root.remove(e.tele); e.tele.material.dispose(); e.tele = null; }
+        e.tele.material.opacity = 0.55 + 0.45 * wind; e.tele.material.color.set(wind>.65?"#ff2448":"#ffcf35"); if(e.tele.userData.fill){e.tele.userData.fill.material.color.copy(e.tele.material.color);e.tele.userData.fill.material.opacity=.12+wind*.2;}
+      } else { root.remove(e.tele); e.tele.userData.fill?.material.dispose(); e.tele.material.dispose(); e.tele = null; }
     }
   }
 
@@ -683,6 +626,7 @@ export function createCombat({
     if (t) face(Math.atan2(t.x - player.position.x, t.z - player.position.z));
     else P.facing = player.rotation.y;
     // slash VFX
+    if(!tier()){lumiPulse=1;return;}
     const grp = new THREE.Group();
     grp.position.set(player.position.x, 0.9, player.position.z);
     grp.rotation.y = P.facing;
@@ -834,8 +778,10 @@ export function createCombat({
   /* ---------------- frame ---------------- */
   function update(dt, t) {
     if (!active || disposed) return;
-    if (paused) { placeBars(); return; }
+    if (paused) { kick=0; placeBars(); return; }
     time = t ?? time + dt;
+    const realDt=dt;
+    if(hitstop>0){hitstop=Math.max(0,hitstop-dt);tickPools(dt);updateFloatText(dt);kick=Math.max(0,kick-dt*1.1);return;}
     // player timers
     P.iframes = Math.max(0, P.iframes - dt);
     if (P.decoy) P.decoy.t -= dt;
@@ -864,13 +810,17 @@ export function createCombat({
     // fx
     for (let i = fx.length - 1; i >= 0; i--) {
       const f = fx[i];
-      f.life -= dt;
+      f.life -= realDt;
       if (f.life <= 0) { root.remove(f.obj); f.obj.traverse((o) => { if (o.material?.blending === THREE.AdditiveBlending) o.material.dispose(); }); fx.splice(i, 1); continue; }
-      f.update(f, dt);
+      f.update(f, realDt);
     }
+    tickPools(realDt);
     updateLumi(dt);
-    updateFloatText(dt);
-    if (kick > 0) { kick = Math.max(0, kick - dt * 1.8); camera.position.x += (Math.random() - 0.5) * kick * 0.16; camera.position.y += (Math.random() - 0.5) * kick * 0.12; }
+    updateFloatText(realDt);
+    const target=lastTarget&&enemies.includes(lastTarget)&&lastTarget.state!=="dying"&&Math.hypot(lastTarget.x-player.position.x,lastTarget.z-player.position.z)<6?lastTarget:enemies.filter(e=>e.state!=="dying"&&Math.hypot(e.x-player.position.x,e.z-player.position.z)<6&&((e.x-player.position.x)*Math.sin(player.rotation.y)+(e.z-player.position.z)*Math.cos(player.rotation.y))>0).sort((a,b)=>Math.hypot(a.x-player.position.x,a.z-player.position.z)-Math.hypot(b.x-player.position.x,b.z-player.position.z))[0];
+    targetRing.visible=!!target;if(target){targetRing.position.set(target.x,.045,target.z);targetRing.scale.setScalar(target.def.radius+.24+Math.sin(time*7)*.04);}
+    kick=Math.max(0,kick-realDt*1.1);
+    // Render-only shake is applied and restored by main.js.
     // HUD
     hpNow.style.width = (P.hp / P.maxHp * 100) + "%";
     hpLag.style.width = (P.hp / P.maxHp * 100) + "%";
@@ -938,7 +888,7 @@ export function createCombat({
     for (const o of owned) o.dispose?.();
   }
   return {
-    update, setActive, setPaused, spawn, spawnDrones, onQuestEvent, attack, dodge, special, damagePlayer: (n, from) => damagePlayer(n, from), setCharacter, clearEnemies, setDifficulty, setCheckpoint, getCheckpoint, clearAmbient, dispose,
+    getShake: () => kick, update, setActive, setPaused, spawn, spawnDrones, onQuestEvent, attack, dodge, special, damagePlayer: (n, from) => damagePlayer(n, from), setCharacter, clearEnemies, setDifficulty, setCheckpoint, getCheckpoint, clearAmbient, dispose,
     getState: () => ({
       hp: P.hp, en: P.en, combo: P.combo, dodging: P.dodgeT > 0, iframes: P.iframes, down: P.down > 0, power: !!P.power, specialCD: P.specialCD,
       difficulty, checkpoint:{x:checkpoint.x,z:checkpoint.z}, enemies: enemies.map((e) => ({ id: e.id, type:e.type, hp: e.hp, state: e.state, x: e.x, z: e.z, alert:e.alert, patrol:e.patrol }))

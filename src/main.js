@@ -596,7 +596,10 @@ function animate() {
   }
   if (world.isActive()) {
     if (!syncedRegion && world.region) { syncedRegion = true; syncGfx(); world.warmInteriors(() => postfx.precompile()); }
-    postfx.render();
+    const shake=combat.getShake();
+    const sx=Math.sin(time*91)*shake*.65, sy=Math.cos(time*73)*shake*.35;
+    camera.position.x+=sx;camera.position.y+=sy;
+    try { postfx.render(); } finally { camera.position.x-=sx;camera.position.y-=sy; }
     postfx.autoTune(performance.now());
   } else renderer.render(scene, camera);
 }
