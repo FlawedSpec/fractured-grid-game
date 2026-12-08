@@ -1,0 +1,109 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000;overflow:hidden}#lbl{position:fixed;left:12px;top:10px;color:#fff;font:600 15px sans-serif;text-shadow:0 0 4px #000}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","@pixiv/three-vrm":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.5.5/lib/three-vrm.module.min.js","@pixiv/three-vrm-animation":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm-animation@3.5.5/lib/three-vrm-animation.module.min.js"}}</script></head>
+<body><div id="lbl"></div><script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from "@pixiv/three-vrm-animation";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { attachArmor } from "./armor.js";
+const P=new URLSearchParams(location.search), shot=P.get("shot")||"lineup";
+const W=innerWidth,H=innerHeight;
+const R=new THREE.WebGLRenderer({antialias:true}); R.setSize(W,H); R.setPixelRatio(1); document.body.append(R.domElement);
+R.toneMapping=THREE.ACESFilmicToneMapping; R.toneMappingExposure=1.05;
+const S=new THREE.Scene(); S.background=new THREE.Color("#140a26"); S.fog=new THREE.FogExp2("#2a1440",0.02);
+const C=new THREE.PerspectiveCamera(shot==="lineup"?34:32,W/H,0.1,300);
+S.add(new THREE.HemisphereLight("#6b74c8","#2a1428",0.9));
+const key=new THREE.DirectionalLight("#ffd0e8",1.25);key.position.set(5,9,8);S.add(key);
+const back=new THREE.DirectionalLight("#40e0ff",1.6);back.position.set(-6,5,-8);S.add(back);
+const p1=new THREE.PointLight("#ff4fb8",26,16,1.6);p1.position.set(-4,3,2);S.add(p1);const p2=new THREE.PointLight("#3fe6ff",26,16,1.6);p2.position.set(4,3,2);S.add(p2);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.MeshStandardMaterial({color:"#2a2238",roughness:0.4,metalness:0.2}));ground.rotation.x=-Math.PI/2;S.add(ground);
+const loader=new GLTFLoader(); loader.register(p=>new VRMLoaderPlugin(p)); loader.register(p=>new VRMAnimationLoaderPlugin(p));
+const anim=(await loader.loadAsync("game/assets/char/Idle_Loop.vrma")).userData.vrmAnimations[0];
+const sword=(await loader.loadAsync("game/assets/char/Sword_Regular_A.vrma")).userData.vrmAnimations[0];
+const info={}, actors=[];
+const hsl={h:0,s:0,l:0};
+function recolorImage(img,spec){const c=document.createElement("canvas");c.width=img.width;c.height=img.height;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(img,0,0);const id=x.getImageData(0,0,c.width,c.height),d=id.data;new THREE.Color(spec.color).getHSL(hsl);const th=hsl.h,ts=spec.sat??Math.max(hsl.s,.35),light=spec.light??1,add=spec.add??0,keep=spec.keep||[];const t=new THREE.Color();
+ for(let p=0;p<d.length;p+=4){t.setRGB(d[p]/255,d[p+1]/255,d[p+2]/255,THREE.SRGBColorSpace);t.getHSL(hsl);if(keep.some(([lo,hi])=>hsl.l>=lo&&hsl.l<=hi))continue;t.setHSL(th,ts,Math.min(1,hsl.l*light+add));t.convertLinearToSRGB?.();d[p]=t.r*255;d[p+1]=t.g*255;d[p+2]=t.b*255;}x.putImageData(id,0,0);return c;}
+function recolTex(src,spec){const t=new THREE.CanvasTexture(recolorImage(src.image,spec));t.colorSpace=src.colorSpace;t.flipY=src.flipY;t.wrapS=src.wrapS;t.wrapT=src.wrapT;t.channel=src.channel;return t;}
+const mats=o=>[].concat(o.material);
+async function actor(name,url,o){
+  const g=await loader.loadAsync(url);const vrm=g.userData.vrm;VRMUtils.removeUnnecessaryVertices(g.scene);if(vrm.meta?.metaVersion==="0")VRMUtils.rotateVRM0(vrm);
+  const root=vrm.scene;let tris=0;
+  root.traverse(m=>{m.frustumCulled=false;if(m.isMesh){const gm=m.geometry;tris+=(gm.index?gm.index.count:gm.attributes.position.count)/3;
+    const parent=(m.parent&&m.parent.name)||"";
+    const names=mats(m).map(x=>x.name||"").join();
+    const isHair=/HAIR/.test(names), isFace=/^Face/.test(m.name)||/FACE|EYE|Face_00/.test(names)&&!/Body/.test(names);
+    if(o.hideHair&&isHair)m.visible=false; if(o.hideFace&&(isFace))m.visible=false;
+    // recolour
+    for(const mt of mats(m)){const n=mt.name||"";const skin=/SKIN/.test(n)&&/Body/.test(n),cloth=/CLOTH/.test(n),hair=/HAIR/.test(n);
+      if(o.flat&&(skin||cloth||/Face_00_SKIN/.test(n))){mt.map=null;if("shadeMultiplyTexture"in mt)mt.shadeMultiplyTexture=null;mt.color.set(o.flat[0]);mt.shadeColorFactor?.set(o.flat[1]);if(mt.emissive){mt.emissive.set(o.flat[2]||"#000");}}
+      if(o.hair&&hair){mt.color.set(o.hair);mt.shadeColorFactor?.set(new THREE.Color(o.hair).multiplyScalar(.5));}
+      if(o.garment&&cloth){for(const slot of["map","shadeMultiplyTexture"])if(mt[slot]?.image)mt[slot]=recolTex(mt[slot],o.garment);}
+      if(o.skinTint&&skin){mt.color.set(o.skinTint);}
+    }}});
+  const hb=n=>vrm.humanoid.getNormalizedBoneNode(n);vrm.update(0);
+  const head=new THREE.Vector3();hb("head").getWorldPosition(head);const h0=head.y+0.23;
+  const sc=(o.height||1.75)/h0;root.scale.setScalar(sc);
+  const mixer=new THREE.AnimationMixer(root);const clip=createVRMAnimationClip(o.anim||anim,vrm);const act=mixer.clipAction(clip);act.play();if(o.animT!=null){act.paused=false;}
+  root.position.set(o.x,0,o.z||0);root.rotation.y=(o.ry||0)+Math.PI;S.add(root);
+  if(o.armor)o.armorH=attachArmor(THREE,vrm,o.armor,sc);
+  let sj=0;vrm.springBoneManager?.joints.forEach(()=>sj++);
+  info[name]={file:url,tris:Math.round(tris),expr:Object.keys(vrm.expressionManager?.expressionMap||{}).length,springJoints:sj,meta:vrm.meta?.metaVersion,heightScale:+sc.toFixed(3)};
+  actors.push({vrm,mixer,o});return vrm;
+}
+const D=["game/assets/char/npc/","work/"];const V=n=>"work/"+n;
+const dark=["#2b3042","#151826"], 
+ L={};
+const set=P.get("shot")||"lineup";
+if(set==="lineup"){
+  await Promise.all([
+   actor("trooper",V("Sendagaya_Shibu.crowd.vrm"),{x:-3.6,height:1.8,hideHair:1,hideFace:1,flat:dark,armor:"trooper",ry:0.2}),
+   actor("enforcer",V("Victoria_Rubin.crowd.vrm"),{x:-1.7,height:2.25,hideHair:1,hideFace:1,flat:["#222738","#10131e"],armor:"enforcer",ry:0.1}),
+   actor("scout",V("Vivi.crowd.vrm"),{x:0.4,height:1.8,hideHair:1,hideFace:1,flat:["#d6dbec","#7f8bb0"],armor:"scout",ry:-0.1}),
+   actor("redactor",V("Victoria_Rubin.crowd.vrm"),{x:2.5,height:2.55,hideHair:1,hideFace:1,flat:["#d6dbec","#7f8bb0"],armor:"redactor",ry:-0.25}),
+  ]);
+  C.position.set(-0.4,1.55,10.5);C.lookAt(-0.4,1.15,0);
+} else if(set==="enf"){
+  await actor("enforcer",V("Victoria_Rubin.crowd.vrm"),{x:0,height:2.25,hideHair:1,hideFace:1,flat:["#222738","#10131e"],armor:"enforcer",ry:0.35,anim:sword});
+  await actor("trooper",V("Sendagaya_Shibu.crowd.vrm"),{x:-1.9,z:-0.6,height:1.8,hideHair:1,hideFace:1,flat:dark,armor:"trooper",ry:0.6});
+  C.position.set(1.2,1.9,5.2);C.lookAt(-0.2,1.5,0);
+} else if(set==="red"){
+  await actor("redactor",V("Victoria_Rubin.crowd.vrm"),{x:0,height:2.55,hideHair:1,hideFace:1,flat:["#d6dbec","#7f8bb0"],armor:"redactor",ry:0.2});
+  await actor("scout",V("Vivi.crowd.vrm"),{x:2.2,z:-0.5,height:1.8,hideHair:1,hideFace:1,flat:["#d6dbec","#7f8bb0"],armor:"scout",ry:-0.3});
+  C.position.set(-0.8,1.9,5.6);C.lookAt(0.8,1.55,0);
+} else if(set==="crowd"){
+  await Promise.all([
+   actor("evac_a",V("Victoria_Rubin.crowd.vrm"),{x:-3.2,height:1.68,hair:"#5a3f4e",garment:{color:"#8a5a52",light:.8,keep:[[0,0.12]]},ry:0.25}),
+   actor("evac_b",V("Sendagaya_Shibu.crowd.vrm"),{x:-1.6,height:1.72,hair:"#2b2f45",garment:{color:"#4f6b7a",light:.85,keep:[[0,0.12]]},ry:0.1}),
+   actor("witness",V("Vivi.crowd.vrm"),{x:0,height:1.66,hair:"#d9a066",garment:{color:"#6a4a8a",light:.8,keep:[[0,0.12]]},ry:-0.1}),
+   actor("npc_tea",V("Victoria_Rubin.crowd.vrm"),{x:1.6,height:1.7,hair:"#2fd6dc",garment:{color:"#2a9aa8",light:.9,keep:[[0,0.12]]},ry:-0.2}),
+   actor("player_base",V("Vivi.player.vrm"),{x:3.3,height:1.75,hair:"#c9d3ff",garment:{color:"#3b2a66",light:.85,keep:[[0,0.12]]},ry:-0.35}),
+  ]);
+  C.position.set(0.2,1.5,8.8);C.lookAt(0.2,1.0,0);
+} else if(set==="face"){
+  await actor("player_base",V("Vivi.player.vrm"),{x:0,height:1.75,hair:"#c9d3ff",garment:{color:"#3b2a66",light:.85,keep:[[0,0.12]]},ry:0});
+  await actor("evac_a",V("Victoria_Rubin.crowd.vrm"),{x:-1.1,height:1.68,hair:"#5a3f4e",garment:{color:"#8a5a52",light:.8,keep:[[0,0.12]]},ry:0.3});
+  C.position.set(-0.4,1.55,3.0);C.lookAt(-0.4,1.4,0);
+}
+// background dressing (Polyfork CC BY props + Mint reference is NOT used)
+async function prop(url,x,z,h,ry=0){const g=await loader.loadAsync(url);const o=g.scene;const b=new THREE.Box3().setFromObject(o);const s=h/(b.max.y-b.min.y);o.scale.setScalar(s);const b2=new THREE.Box3().setFromObject(o);o.position.set(x-(b2.min.x+b2.max.x)/2,-b2.min.y,z-(b2.min.z+b2.max.z)/2);o.rotation.y=ry;
+ o.traverse(m=>{if(m.isMesh){const old=m.material;m.material=new THREE.MeshToonMaterial({color:old.color.clone().multiplyScalar(0.4),vertexColors:!!m.geometry.attributes.color,gradientMap:grad});}});S.add(o);}
+const grad=(()=>{const t=new THREE.DataTexture(new Uint8Array([70,52,110,255,150,120,190,255,255,240,248,255]),3,1,THREE.RGBAFormat);t.magFilter=t.minFilter=THREE.NearestFilter;t.generateMipmaps=false;t.needsUpdate=true;return t;})();
+await prop("cand/env/polyfork-three-storey-shophouse-2f6378.glb",-6,-5,9.5);await prop("cand/env/polyfork-three-storey-shophouse-2f6378.glb",6.5,-5,8.5,0);await prop("cand/env/polyfork-utility-pole-574130.glb",1.4,-4,9);await prop("cand/env/polyfork-vending-machine-471c29.glb",-4.4,-3,1.95);
+for(let i=-8;i<=8;i++){const l=new THREE.Mesh(new THREE.PlaneGeometry(1.2,0.08),new THREE.MeshBasicMaterial({color:new THREE.Color("#5fe8ff").multiplyScalar(1.6)}));l.rotation.x=-Math.PI/2;l.position.set(i*2.2,0.01,-1.6);S.add(l);}
+// contact shadows
+const shT=(()=>{const t=document.createElement("canvas");t.width=t.height=64;const g=t.getContext("2d");const gr=g.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,"rgba(0,0,0,.65)");gr.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=gr;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(t);})();
+for(const a of actors){const r=a.o.height>2?0.8:0.5;const m=new THREE.Mesh(new THREE.PlaneGeometry(r*2,r*2),new THREE.MeshBasicMaterial({map:shT,transparent:true,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set(a.o.x,0.015,a.o.z||0);S.add(m);}
+// settle animation + spring bones
+for(let i=0;i<60;i++){for(const a of actors){a.mixer.update(1/30);a.vrm.update(1/30);}}
+const comp=new EffectComposer(R);comp.addPass(new RenderPass(S,C));comp.addPass(new UnrealBloomPass(new THREE.Vector2(W/2,H/2),0.22,0.4,1.0));
+comp.addPass(new ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:"varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",fragmentShader:"uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);float l=dot(c.rgb,vec3(.299,.587,.114));c.rgb=mix(c.rgb,c.rgb*vec3(1.06,.98,1.04),.5);c.rgb+=vec3(.025,.01,.045)*(1.-l);c.rgb=mix(vec3(l),c.rgb,1.12);float v=smoothstep(.95,.35,distance(vUv,vec2(.5)));c.rgb*=mix(.72,1.,v);gl_FragColor=c;}"}));
+comp.addPass(new OutputPass());
+document.getElementById("lbl").textContent="art-a test · "+set;
+comp.render();setTimeout(()=>{comp.render();window.__info=info;window.__done=true;},400);
+</script></body></html>

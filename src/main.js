@@ -5,6 +5,7 @@ import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip } from "@pixiv/three-vrm-animation";
 import { loadEcho7Vrm } from "./echo7vrm.js";
 import { loadKaizenVrm } from "./kaizenvrm.js";
+import { loadCustomVrm } from "./customvrm.js";
 import { createPostFx } from "./lowline/postfx.js";
 import "./kaizenpower.js";
 import { createEcho7 } from "./echo7.js";
@@ -150,7 +151,18 @@ let echoVrm = null; /* skinned ECHO-7, set once loaded */
 const echoFigure = () => echoVrm || echo7;
 let kaizenVrm = null; /* skinned Kaizen, loaded on first use */
 let kaizenLoading = null;
+let customVrm = null;
+let customVrmLoading = null;
 const vrmDeps = { THREE, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip };
+function ensureCustomVrm() {
+  customVrmLoading ||= loadCustomVrm(vrmDeps).then(group => {
+    customVrm = group; group.visible = false; characterRoot.add(group);
+    group.userData.applyLook?.(customLook);
+    if (!world.isActive()) setSelectedCharacter(selectedCharacter);
+    return group;
+  }).catch(error => { console.warn("Create Your Own VRM unavailable; keeping procedural fallback.", error); customVrmLoading = null; return null; });
+  return customVrmLoading;
+}
 function ensureKaizen() {
   kaizenLoading ||= loadKaizenVrm(vrmDeps).then((group) => {
     kaizenVrm = group; group.visible = false; characterRoot.add(group); window.__kaizenVrm = group;
@@ -159,7 +171,7 @@ function ensureKaizen() {
   }).catch((error) => { console.warn("Kaizen failed to load", error); kaizenLoading = null; return null; });
   return kaizenLoading;
 }
-const currentFigure = () => selectedCharacter === "create" ? customFigure : selectedCharacter === "kaizen" ? (kaizenVrm || echoFigure()) : echoFigure();
+const currentFigure = () => selectedCharacter === "create" ? (customVrm || customFigure) : selectedCharacter === "kaizen" ? (kaizenVrm || echoFigure()) : echoFigure();
 let currentVrm = null;
 let vrmWrapper = null;
 let selectedCharacter = "echo7";
@@ -230,6 +242,7 @@ function persistLook() {
   customLook.name = nameInput.value.slice(0, 16).trim();
   customLook = saveCustomLook(customLook);
   applyCustomLook(customFigure, customLook);
+  customVrm?.userData.applyLook?.(customLook);
   updateControlState();
   if (selectedCharacter === "create") refreshStatus();
 }
@@ -282,10 +295,12 @@ function setSelectedCharacter(character) {
   const showingCustom = character === "create";
   const showingKaizen = character === "kaizen";
   if (showingKaizen && !kaizenVrm) ensureKaizen();
+  if (showingCustom && !customVrm) ensureCustomVrm();
   echo7.visible = !showingCustom && !showingKaizen && !echoVrm && echoVrmFailed;
   if (echoVrm) echoVrm.visible = !showingCustom && !(showingKaizen && kaizenVrm);
   if (kaizenVrm) kaizenVrm.visible = showingKaizen;
-  customFigure.visible = showingCustom;
+  customFigure.visible = showingCustom && !customVrm;
+  if (customVrm) customVrm.visible = showingCustom;
   if (vrmWrapper) vrmWrapper.visible = false;
   for (const button of characterButtons) {
     const selected = button.dataset.character === character;
@@ -445,7 +460,7 @@ function queueResumeSpawn(def,state) { /* The quest engine reconciles the remain
 const quests = createQuests({ scene, THREE, ui: { hud: worldHud }, onEvent: routeEvent, talkMode: "external", heightAt:(x,z)=>world.heightAt(x,z) });
 const combat = createCombat({ scene, THREE, camera, player: characterRoot, canvas, toonGradient,
   collides: world.collides, setFacing: world.setFacing, ui: { backButton: settingsButton }, onEvent: routeEvent, bounds: 68, respawn:{x:2.6,z:3.1}, roomOf:()=>world.room||null,
-  animator: () => (selectedCharacter === "kaizen" ? kaizenVrm : echoVrm)?.userData.vrmController });
+  animator: () => (selectedCharacter === "kaizen" ? kaizenVrm : selectedCharacter === "create" ? customVrm : echoVrm)?.userData.vrmController });
 onQuestStart(({ title }) => {
   worldHint.textContent = "New quest: " + title;
   worldHint.classList.remove("fade");
@@ -458,6 +473,7 @@ window.addEventListener("talk", (event) => {
 });
 enterButton.addEventListener("click", async () => {
   if (selectedCharacter === "kaizen" && !kaizenVrm) { enterButton.disabled = true; await ensureKaizen(); enterButton.disabled = false; if (!kaizenVrm) return; }
+  if (selectedCharacter === "create" && !customVrm) { enterButton.disabled = true; await ensureCustomVrm(); enterButton.disabled = false; }
   const figure = currentFigure();
   const characterName = selectedCharacter === "create" ? (customLook.name.trim() || "Custom") : selectedCharacter === "kaizen" ? "Kaizen" : "ECHO-7";
   if (vrmWrapper) vrmWrapper.visible = false;
@@ -465,6 +481,7 @@ enterButton.addEventListener("click", async () => {
   if (echoVrm) echoVrm.visible = figure === echoVrm;
   if (kaizenVrm) kaizenVrm.visible = figure === kaizenVrm;
   customFigure.visible = figure === customFigure;
+  if (customVrm) customVrm.visible = figure === customVrm;
   worldCharacter.textContent = characterName;
   bodyElement.classList.add("world-mode");
   await Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order","listening_wall","knowledge_shared","heat_of_the_hunt","not_alone","permission_to_leave","i_chose"].map(id=>quests.load("./src/quests/"+id+".json")));
@@ -505,6 +522,7 @@ function wipeCharacterAndReturn() {
   world.story.flags()?.reset?.();
   customLook = { ...DEFAULT_CUSTOM_LOOK };
   applyCustomLook(customFigure, customLook);
+  customVrm?.userData.applyLook?.(customLook);
   updateControlState();
   leaveWorld();
   setSelectedCharacter("echo7");
@@ -550,6 +568,7 @@ window.__world = world; window.__renderer = renderer; window.__scene = scene;
 window.__cam = camera;
 window.__controls = controls;
 window.__characterRoot = characterRoot;
+window.__customVrm = () => customVrm;
 window.__quests = quests;
 window.__combat = combat;
 const clock = new THREE.Clock();

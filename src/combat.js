@@ -258,6 +258,8 @@ export function createCombat({
 
   /* ---------------- enemies ---------------- */
   const buildArt = createEnemyArt(THREE, own, gradient);
+  let enemyBasesStarted = false;
+  const syncEnemyArtDebug = () => { const s = buildArt.stats?.() || {}; window.__enemyArt = { loaded: s.loaded || [], failed: s.failed || [], vrmEnemies: s.vrmEnemies || 0, mode: s.mode || "procedural" }; };
   const tier = () => window.__postfx?.minimal ? 0 : window.__postfx?.quality === "low" ? 1 : 2;
   function buildDrone(def, id) {
     const g = new THREE.Group();
@@ -286,6 +288,7 @@ export function createCombat({
   }
   function spawn(enemyId, pos, options = {}) {
     const def = ENEMIES[enemyId];
+    if (!enemyBasesStarted) { enemyBasesStarted = true; buildArt.preload?.(); }
     const cap = options.quest ? (touch ? 6 : 8) : (touch ? 4 : 6);
     if (!def || enemies.filter(e=>e.state!=="dying").length >= cap) return null;
     const m = buildDrone(def, enemyId);
@@ -301,7 +304,8 @@ export function createCombat({
     m.shadow.position.set(e.x, 0.03, e.z);
     root.add(m.g, m.shadow);
     m.g.scale.setScalar(0.01);
-    enemies.push(e);
+    m.setState?.("idle");
+    enemies.push(e); syncEnemyArtDebug();
     spark({ x: e.x, y: def.hover, z: e.z }, def.colors.accent, 8, 3);
     return e;
   }
@@ -354,7 +358,7 @@ export function createCombat({
   }
   function disposeEnemy(e) {
     if(e.tele){root.remove(e.tele);e.tele.userData.fill?.material.dispose(); e.tele.material.dispose();e.tele=null;}
-    root.remove(e.m.g, e.m.shadow); if(e.def.boss)bossHud.hidden=true;
+    root.remove(e.m.g, e.m.shadow); e.m.dispose?.(); if(e.def.boss)bossHud.hidden=true;
     e.m.alert.material.dispose(); e.m.cone?.material.dispose();
     e.m.shadow.material.dispose();
     e.m.hb.children.forEach((c) => c.material.dispose());
@@ -381,7 +385,7 @@ export function createCombat({
     }
   }
 
-  function updateEnemy(e, dt) {
+  function updateEnemy(e, dt, allowVrm = true) {
     const def = e.def, m = e.m;
     e.spawnT = Math.min(1, e.spawnT + dt * 3);
     const tgt = P.decoy && P.decoy.t > 0 ? P.decoy : player.position;
@@ -390,6 +394,7 @@ export function createCombat({
     let dist = Math.hypot(dx, dz) || 0.001;
     dx /= dist; dz /= dist;
     if (e.state === "dying") {
+      if (e._artState !== "dying") { e._artState = "dying"; m.setState?.("dying"); }
       e.deathT += dt;
       const k = e.deathT / 0.65;
       m.visual.dissolve = tier() ? Math.min(1,k) : 0;
@@ -398,6 +403,7 @@ export function createCombat({
       if (!tier()) m.body3d.scale.copy(m.baseScale).multiplyScalar(Math.max(.01,1-k));
       if(def.boss)m.body3d.position.y=k*4.5;
       m.hb.visible=false; m.shadow.material.opacity=.35*(1-k);
+      m.update?.(dt, Math.hypot(e.x-player.position.x,e.z-player.position.z), allowVrm);
       if(k>=1)disposeEnemy(e); return;
     }
     if (e.state === "stunned") {
@@ -474,6 +480,10 @@ export function createCombat({
       const sx = e.x - o.x, sz = e.z - o.z, sd = Math.hypot(sx, sz);
       if (sd < 1.0 && sd > 0.001) moveEntity(e, (sx / sd) * (1 - sd) * 2 * dt, (sz / sd) * (1 - sd) * 2 * dt);
     }
+    // VRM animation is visual-only: the logical enemy x/z remains authoritative.
+    if (e._artState !== e.state) { e._artState = e.state; m.setState?.(e.state); }
+    const artDistance = Math.hypot(e.x - player.position.x, e.z - player.position.z);
+    m.update?.(dt, artDistance, allowVrm);
     // visuals
     e.phase += dt;
     const hover = def.hover + Math.sin(e.phase * 3) * 0.08 + (e.state === "windup" ? 0.25 : 0);
@@ -805,7 +815,12 @@ export function createCombat({
     if (P.down > 0) { P.down -= dt; if (P.down <= 0) reboot(); }
     // enemies
     tickAmbient(dt);
-    for (const e of [...enemies]) updateEnemy(e, dt);
+    const vrmCap = window.__postfx?.minimal ? 3 : touch ? 4 : 6;
+    const nearestVrm = new Set(enemies.slice()
+      .sort((a,b) => Math.hypot(a.x-player.position.x,a.z-player.position.z)-Math.hypot(b.x-player.position.x,b.z-player.position.z))
+      .slice(0,vrmCap));
+    for (const e of [...enemies]) updateEnemy(e, dt, !nearestVrm || nearestVrm.has(e));
+    syncEnemyArtDebug();
     tickCheckpoint(dt);
     // fx
     for (let i = fx.length - 1; i >= 0; i--) {

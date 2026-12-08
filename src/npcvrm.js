@@ -6,6 +6,7 @@
    - Idle_Loop.vrma plays on every NPC with its own random phase. The placeholder figure stays visible until the
      model is attached and stays for good if loading fails. */
 import { clone as skeletonClone } from "three/addons/utils/SkeletonUtils.js";
+import { VRMSpringBoneManager, VRMSpringBoneJoint, VRMSpringBoneCollider } from "@pixiv/three-vrm";
 
 const BASE = "./assets/char/npc/";
 export const NPC_BASES = {
@@ -13,7 +14,10 @@ export const NPC_BASES = {
   shino: BASE + "shino.vrm",
   dark: BASE + "dark.vrm",
   echo7: BASE + "echo7.vrm",
-  kaizen: BASE + "kaizen.vrm"
+  kaizen: BASE + "kaizen.vrm",
+  vivi: "./assets/vrm/vivi_crowd.vrm",
+  victoria: "./assets/vrm/victoria_crowd.vrm",
+  shibu: "./assets/vrm/shibu_crowd.vrm"
 };
 
 /* Garment spec: { color: "#hex" (target hue/sat), light: multiplier on lightness, add: lightness offset,
@@ -31,7 +35,10 @@ export const NPC_LOOKS = {
   porter:         { base: "saku",  hair: "#5a4a2a", garment: { Tops: { color: "#7f9a3c", light: 1.6, keep: [[0.62, 1]] }, AccessoryNeck: { color: "#b9d56d", light: 1.1 } } },
   shelter_keeper: { base: "dark",  hair: "#d9a066", garment: { Tops: { color: "#c08a4a", light: 1.5 } } },
   echo7:          { base: "echo7" },
-  kaizen:         { base: "kaizen" }
+  kaizen:         { base: "kaizen" },
+  evacuee_a:      { base: "vivi", height: 1.66, hair: "#6e5147", garment: { Tops: { color: "#9a6870", light: 0.86, keep: [[0, 0.12]] }, Shoes: { color: "#514c5c", light: 0.82, keep: [[0, 0.12]] } } },
+  evacuee_b:      { base: "shibu", height: 1.72, hair: "#3e5960", garment: { Tops: { color: "#5f8f8a", light: 1.05, keep: [[0, 0.03]] }, Bottoms: { color: "#77716a", light: 0.82, keep: [[0, 0.12]] }, AccessoryNeck: { color: "#a77b3c", light: 0.82 }, Shoes: { color: "#55515f", light: 0.8 } } },
+  witness:        { base: "victoria", height: 1.75, hair: "#65788d", garment: { Tops: { color: "#71869a", light: 0.88, keep: [[0, 0.12]] }, Shoes: { color: "#555e70", light: 0.85, keep: [[0, 0.12]] } } },
 };
 
 const TARGET_HEIGHT = 1.84; // metres, a little shorter than the 2.12 m player figures
@@ -44,7 +51,7 @@ export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
   let idlePromise = null;
   const texCache = new Map(); // recolour cache: texture uuid + spec -> texture
   const instances = [];       // live NPC instances { mixer, root }
-  const stats = { basesLoaded: [], failed: [], attached: 0 };
+  const stats = { basesLoaded: [], failed: [], attached: 0, baseKeys: Object.keys(NPC_BASES) };
 
   function loadBase(key) {
     if (!bases.has(key)) {
@@ -107,7 +114,7 @@ export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
       if (!(o.isMesh || o.isSkinnedMesh)) return;
       const mats = [].concat(o.material).map((m) => {
         const n = m.name || "";
-        const isHair = /HAIR/.test(n), isCloth = /CLOTH/.test(n);
+        const isHair = /HAIR/i.test(n), isCloth = /(CLOTH|Tops|Bottoms|AccessoryNeck|Shoes)/i.test(n);
         if (!(isHair && look.hair) && !(isCloth && (look.garment || look.neck))) return m;
         const c = m.clone();
         c.userData.npcOwned = true;
@@ -120,6 +127,8 @@ export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
           if (look.garment) {
             for (const [part, spec] of Object.entries(look.garment)) {
               if (!new RegExp(part).test(n)) continue;
+              c.color?.set(spec.color);
+              if (c.shadeColorFactor) c.shadeColorFactor.set(spec.shade || new THREE.Color(spec.color).multiplyScalar(0.58));
               for (const slot of ["map", "shadeMultiplyTexture"]) {
                 if (c[slot] && c[slot].image) c[slot] = recoloredTexture(c[slot], spec);
               }
@@ -134,14 +143,48 @@ export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
 
   /* ---------- instancing ---------- */
   let cloneSeq = 0;
+  const genericPalette = [
+    { hair: "#5a4654", top: "#74616f" }, { hair: "#455b63", top: "#5f7d80" },
+    { hair: "#6a5942", top: "#8a7653" }, { hair: "#51516b", top: "#77738f" }
+  ];
+  function lookFor(id) {
+    if (NPC_LOOKS[id]) return NPC_LOOKS[id];
+    let hash = 0; for (const ch of String(id)) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    const p = genericPalette[hash % genericPalette.length];
+    return { base: ["vivi", "victoria", "shibu"][hash % 3], height: 1.66 + (hash % 13) * 0.01,
+      hair: p.hair, garment: { Tops: { color: p.top, light: 0.86, keep: [[0, 0.12]] }, Shoes: { color: "#555361", light: 0.82, keep: [[0, 0.12]] } } };
+  }
+  /* Session 24: SkeletonUtils.clone drops the spring-bone colliders' shapes and never copies the manager, so cloned NPCs had static hair.
+     Rebuild a light per-clone VRMSpringBoneManager from the base's joint settings + collider shapes (nodes matched by name). Only updated for the nearest few NPCs on the High tier. */
+  function buildSprings(baseVrm, root) {
+    const base = baseVrm.springBoneManager; if (!base || !base.joints.size) return null;
+    const nodes = new Map(); root.traverse((o) => { if (!/^Normalized_|^C\d+_Normalized_/.test(o.name) && !nodes.has(o.name)) nodes.set(o.name, o); });
+    const groupMap = new Map();
+    const cloneGroup = (g) => {
+      if (groupMap.has(g)) return groupMap.get(g);
+      const cg = { colliders: [] };
+      for (const c of g.colliders) {
+        const parent = c.parent && nodes.get(c.parent.name); if (!parent) continue;
+        const nc = new VRMSpringBoneCollider(c.shape); nc.position.copy(c.position); nc.name = "fgcollider"; parent.add(nc); cg.colliders.push(nc);
+      }
+      groupMap.set(g, cg); return cg;
+    };
+    const mgr = new VRMSpringBoneManager();
+    for (const j of base.joints) {
+      const bone = nodes.get(j.bone.name); if (!bone) continue;
+      const child = j.child ? nodes.get(j.child.name) : null;
+      mgr.addJoint(new VRMSpringBoneJoint(bone, child || null, j.settings, j.colliderGroups.map(cloneGroup)));
+    }
+    return mgr.joints.size ? mgr : null;
+  }
   async function makeInstance(id) {
-    const look = NPC_LOOKS[id];
+    const look = lookFor(id);
     if (!look) return null;
     const [{ vrm }, idleAnim] = await Promise.all([loadBase(look.base), loadIdle()]);
     const root = skeletonClone(vrm.scene);
     // SkeletonUtils.clone copies spring-bone collider objects without their collider shape; drop them (NPC hair is static).
     const drop = [];
-    root.traverse((o) => { if (/Collider/.test(o.type) || /collider/i.test(o.name || "")) drop.push(o); });
+    root.traverse((o) => { if (o.colliderMatrix || /Collider/.test(o.type) || /collider/i.test(o.name || "")) drop.push(o); });
     for (const o of drop) o.removeFromParent();
     const tag = "C" + (++cloneSeq) + "_";
     const norm = new Map();  // original normalized-bone name -> cloned normalized node
@@ -170,7 +213,8 @@ export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
       if (r && r !== nn) pairs.push([nn, r, name === "Normalized_J_Bip_C_Hips"]);
     }
     const phase = Math.random() * action.getClip().duration;
-    const inst = { root, mixer, pairs, phase, started: false, id };
+    const inst = { root, mixer, pairs, phase, started: false, id, springs: null, springsInit: false };
+    inst.springs = buildSprings(vrm, root);
     pose(inst, 0);
     // scale to a common NPC height, feet on the ground
     root.position.set(0, 0, 0);
@@ -201,10 +245,10 @@ export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
 
   /* Attach VRM bodies to story NPC records ({ def, parts }). Keeps placeholders on failure. */
   function attachAll(npcs, isActive) {
-    const jobs = npcs.filter((n) => n.def.kind === "figure" && NPC_LOOKS[n.def.id] && n.parts?.fig);
+    const jobs = npcs.filter((n) => n.def.kind === "figure" && n.parts?.fig);
     const run = async () => {
       // fetch/parse each needed base once, in parallel; then clone per NPC
-      const need = [...new Set(jobs.map((n) => NPC_LOOKS[n.def.id].base))];
+      const need = [...new Set(jobs.map((n) => lookFor(n.def.id).base))];
       await Promise.allSettled([loadIdle(), ...need.map(loadBase)]);
       for (const npc of jobs) {
         if (!isActive()) return;
@@ -230,25 +274,43 @@ export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
   /* Session 21 perf: VRM meshes are frustumCulled=false (bounds are unreliable), so every NPC body (plus its MToon outline pass) was drawn and animated every frame
      wherever the player stood - ~130 k of ~210 k triangles in a plaza frame. Distance / behind-camera LOD: hidden + not animated when far or behind the camera,
      half-rate animation when mid-range. `focus` = player position, `cam` = camera (both optional). */
-  const _p = new THREE.Vector3(), _f = new THREE.Vector3(); let tick = 0;
+  const _p = new THREE.Vector3(), _f = new THREE.Vector3(), _proj = new THREE.Matrix4(), _frustum = new THREE.Frustum(), _sphere = new THREE.Sphere(); let tick = 0; const springCand = [];
   function update(delta, focus, cam) {
     tick++;
-    if (cam) cam.getWorldDirection(_f);
+    if (cam) { cam.getWorldDirection(_f); _proj.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _frustum.setFromProjectionMatrix(_proj); }
     for (const inst of instances) {
-      let near = true, mid = false;
+      let near = true, mid = false, df = 0;
       if (focus && inst.wrapper) {
         inst.wrapper.getWorldPosition(_p);
         const dx = _p.x - (cam ? cam.position.x : focus.x), dz = _p.z - (cam ? cam.position.z : focus.z), d = Math.hypot(dx, dz);
-        const df = Math.hypot(_p.x - focus.x, _p.z - focus.z);
+        df = Math.hypot(_p.x - focus.x, _p.z - focus.z);
         const behind = cam && d > 7 && (dx * _f.x + dz * _f.z) / d < -0.3;
-        near = df < 36 && !behind; mid = df > 18;
+        _sphere.center.set(_p.x, _p.y + 0.9, _p.z); _sphere.radius = 1.4;
+        const inFrustum = !cam || _frustum.intersectsSphere(_sphere);
+        const outside = df >= 36 || behind || !inFrustum;
+        inst.outsideT = outside ? (inst.outsideT || 0) + delta : 0;
+        near = df < 36 && !behind && !(inst.outsideT > 1 && !inFrustum);
+        mid = df > 18;
         if (inst.wrapper.visible !== near) inst.wrapper.visible = near;
       }
       if (!inst.started) { inst.started = true; pose(inst, inst.phase); }
       else if (!near) { /* paused off-screen */ }
       else if (mid) { if ((tick + inst.phase * 7 | 0) % 2 === 0) pose(inst, delta * 2); }
       else pose(inst, delta);
+      if (near && inst.springs && df < 14) springCand.push([df, inst]);
     }
+    /* spring hair: High tier only, nearest few NPCs */
+    const pf = window.__postfx;
+    if (springCand.length && !(pf && (pf.minimal || pf.quality === "low"))) {
+      springCand.sort((a, b) => a[0] - b[0]);
+      const dts = Math.min(delta, 0.05);
+      for (let i = 0; i < Math.min(springCand.length, 6); i++) {
+        const inst = springCand[i][1];
+        if (!inst.springsInit) { inst.root.updateWorldMatrix(true, true); inst.springs.setInitState(); inst.springsInit = true; }
+        else inst.springs.update(dts);
+      }
+    }
+    springCand.length = 0;
   }
   function disposeInstance(inst) {
     const i = instances.indexOf(inst); if (i >= 0) instances.splice(i, 1);
