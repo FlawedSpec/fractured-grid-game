@@ -121,6 +121,7 @@ export function createCombat({
   const touch = isTouchDevice();
   let active = false, disposed = false, time = 0, difficulty = ["Story","Normal","Hard"].includes(localStorage.getItem("fractured-grid-difficulty")) ? localStorage.getItem("fractured-grid-difficulty") : "Normal";
   let checkpoint = { x: respawn?.x ?? 2.6, z: respawn?.z ?? 3.1, room: null };
+  const LUNGE_TIME = 0.12;
   let powerDef = POWERS[character] || POWERS.echo7;
   let COMBO = powerDef.combo || DEFAULT_COMBO;
   const animFx = () => { try { return animator()?.fx || null; } catch { return null; } };
@@ -187,7 +188,7 @@ export function createCombat({
   /* ---- state ---- */
   const P = {
     hp: 100, maxHp: 100, en: 60, maxEn: 100, combo: -1, comboWindow: 0, atkT: 0, atkDur: 0, atkHit: true, queued: false, swing: null,
-    dodgeT: 0, dodgeCD: 0, dodgeDir: new THREE.Vector3(), iframes: 0, specialCD: 0, power: null, vx: 0, vz: 0, down: 0, facing: 0
+    dodgeT: 0, dodgeCD: 0, dodgeDir: new THREE.Vector3(), iframes: 0, specialCD: 0, power: null, vx: 0, vz: 0, lvx: 0, lvz: 0, lungeT: 0, down: 0, facing: 0
   };
   const enemies = [];
   const fx = []; // {obj, life, max, update(f,dt), done()}
@@ -467,7 +468,7 @@ export function createCombat({
       if (visible) {
         e.alert = Math.min(1, e.alert + dt / ((def.suspicion || 1.5) * (difficulty==="Hard"?0.82:difficulty==="Story"?1.25:1)));
         e.spotted = e.alert >= 1;
-        if (e.spotted && !decoyActive && !e.alertSent) { e.alertSent=true; onEvent({type:"spotted",enemy:e.type,id:e.id}); }
+        if (e.spotted && !decoyActive && !e.alertSent) { e.alertSent=true; markFightCheckpoint(); onEvent({type:"spotted",enemy:e.type,id:e.id}); }
       } else {
         e.alert = Math.max(0, e.alert - dt * 0.55);
         if (e.alert < 0.12) { e.spotted=false; e.alertSent=false; }
@@ -592,7 +593,47 @@ export function createCombat({
       for (const r of [0.8, 1.6, 2.4]) { for (let k = 0; k < 8 && !found; k++) { const a = k * Math.PI / 4, cx = x + Math.cos(a) * r, cz = z + Math.sin(a) * r; if (!collides(cx, cz)) { x = cx; z = cz; found = true; } } }
       if (!found) return;
     }
+    /* Session 23: move the camera with the player so a respawn never sweeps the view across the map. */
+    const ddx = x - player.position.x, ddz = z - player.position.z;
     player.position.x = x; player.position.z = z;
+    if (ddx || ddz) { camera.position.x += ddx; camera.position.z += ddz; onEvent({ type: "playerTeleport", dx: ddx, dz: ddz }); }
+  }
+  /* Session 23 fix: a fight never sends the player across the map. Checkpoints used to be set only by completed goto
+     objectives and door transitions, so the checkpoint stayed at the world-entry spawn (2.6, 3.1) and reboot() snapped the
+     player there (measured: 50 m in one frame in a Neon Plaza fight). Now the checkpoint follows the player:
+     - while no hostile is engaged, it is re-recorded at the player's position every 0.75 s (a safe stand before the fight);
+     - once an enemy spots the player (or hits them), it is locked for that fight;
+     - it unlocks again 6 s after no hostile is engaged.
+     A down therefore retries at the safe stand just before the fight started. */
+  let cpLocked = false, cpClock = 0, calmT = 99;
+  /* ambient / patrol drones never lock the fight checkpoint; only quest hostiles, or non-quest hostiles within 14 m of the player (or a direct hit), do. */
+  function engaged() { return enemies.some((e) => e.state !== "dying" && (e.quest || Math.hypot(e.x - player.position.x, e.z - player.position.z) < 14) && (e.spotted || ["chase", "windup", "strike", "recover"].includes(e.state))); }
+  function tickCheckpoint(dt) {
+    if (P.down > 0) return;
+    if (engaged()) { if (!cpLocked) recordCheckpoint(); /* lock at the pre-fight stand */ cpLocked = true; calmT = 0; return; }
+    calmT += dt;
+    if (cpLocked && calmT < 6) return;
+    cpLocked = false;
+    cpClock += dt;
+    if (cpClock < 0.75) return;
+    cpClock = 0;
+    recordCheckpoint();
+  }
+  function markFightCheckpoint() {
+    if (P.down > 0) return;
+    if (!cpLocked) { recordCheckpoint(); cpLocked = true; }
+    calmT = 0;
+  }
+  function recordCheckpoint() {
+    if (P.down > 0) return;
+    const here = roomOf ? (roomOf() || null) : null;
+    let x = player.position.x, z = player.position.z;
+    if (collides(x, z)) {
+      let found = false;
+      for (const r of [0.8, 1.6, 2.4]) { for (let k = 0; k < 8 && !found; k++) { const a = k * Math.PI / 4, cx = x + Math.cos(a) * r, cz = z + Math.sin(a) * r; if (!collides(cx, cz)) { x = cx; z = cz; found = true; } } }
+      if (!found) return;
+    }
+    checkpoint = { x, z, room: here };
   }
   function setCheckpoint(pos, room=null) { if(pos&&Number.isFinite(pos.x)&&Number.isFinite(pos.z)) checkpoint={x:pos.x,z:pos.z,room}; }
   function getCheckpoint(){return {...checkpoint};}
@@ -666,13 +707,17 @@ export function createCombat({
   function applySwingHit() {
     const c = P.swing;
     const f = facingVec();
+    /* Session 23 fix: facingVec() returns the shared `tmp` vector, and hurtEnemy() -> floatText() overwrites `tmp` with the
+       enemy's world position. Copy the facing now, or the strike lunge below uses map coordinates (e.g. 30, 60) as a
+       direction and throws the player several metres in one frame. */
+    const faceX = f.x, faceZ = f.z;
     let hits = 0;
     for (const e of [...enemies]) {
       if (e.state === "dying") continue;
       const dx = e.x - player.position.x, dz = e.z - player.position.z, d = Math.hypot(dx, dz);
       if (d > c.range + e.def.radius) continue;
       if (c.arc < Math.PI * 2 - 0.01) {
-        const dot = (dx * f.x + dz * f.z) / (d || 1);
+        const dot = (dx * faceX + dz * faceZ) / (d || 1); /* Session 23: use the saved facing (tmp may be overwritten) */
         if (Math.acos(Math.min(1, Math.max(-1, dot))) > c.arc / 2 + 0.15) continue;
       }
       hurtEnemy(e, c.damage, { x: player.position.x, z: player.position.z }, c.knock, c.shape === "ring" ? 0.5 : 0);
@@ -680,7 +725,8 @@ export function createCombat({
     }
     if (hits) { P.en = Math.min(P.maxEn, P.en + 5 * hits); kick = Math.max(kick, c.shape === "ring" ? 0.22 : 0.1); }
     if (c.shape === "ring") shockwave({ x: player.position.x, z: player.position.z }, c.range, powerDef.colors.accent);
-    pushPlayer(f.x * c.lunge * 0.5, f.z * c.lunge * 0.5);
+    /* Session 23: smooth strike lunge (was an instant 0.15-0.35 m push at the hit frame). */
+    P.lvx += faceX * c.lunge * 0.5 / LUNGE_TIME; P.lvz += faceZ * c.lunge * 0.5 / LUNGE_TIME; P.lungeT = LUNGE_TIME;
   }
   function dodge() {
     if (!active || paused || document.body.classList.contains("story-busy") || P.down > 0 || P.dodgeT > 0 || P.dodgeCD > 0) return;
@@ -724,6 +770,7 @@ export function createCombat({
   function damagePlayer(dmg, from) {
     if (P.down > 0) return false;
     dmg *= difficulty==="Hard"?1.28:difficulty==="Story"?0.62:1;
+    if (from) markFightCheckpoint(); /* Session 23: lock the pre-fight safe stand */
     P.hp = Math.max(0, P.hp - dmg);
     P.iframes = 0.55;
     vignette.classList.add("hit");
@@ -806,12 +853,14 @@ export function createCombat({
       pushPlayer(P.dodgeDir.x * (4.2 / 0.24) * step, P.dodgeDir.z * (4.2 / 0.24) * step);
     }
     if (Math.abs(P.vx) + Math.abs(P.vz) > 0.02) { pushPlayer(P.vx * dt, P.vz * dt); const d = Math.exp(-10 * dt); P.vx *= d; P.vz *= d; }
+    if (P.lungeT > 0) { const step = Math.min(dt, P.lungeT); P.lungeT -= step; pushPlayer(P.lvx * step, P.lvz * step); if (P.lungeT <= 0) { P.lungeT = 0; P.lvx = 0; P.lvz = 0; } }
     if (P.power) { if (P.power.update(dt)) { P.power.dispose(); P.power = null; } }
     if (!P.power) P.en = Math.min(P.maxEn, P.en + 3.5 * dt);
     if (P.down > 0) { P.down -= dt; if (P.down <= 0) reboot(); }
     // enemies
     tickAmbient(dt);
     for (const e of [...enemies]) updateEnemy(e, dt);
+    tickCheckpoint(dt);
     // fx
     for (let i = fx.length - 1; i >= 0; i--) {
       const f = fx[i];

@@ -379,9 +379,19 @@ window.__postfx = postfx;
 let spawnOwner=null; const questEnemyIds=new Set();
 function syncDifficulty(){const v=combat?.getState?.().difficulty||localStorage.getItem("fractured-grid-difficulty")||"Normal";if(difficultyChip)difficultyChip.textContent="Difficulty: "+v;}
 function routeEvent(ev) {
+  if(ev.type==="playerTeleport"){controls.target.x+=ev.dx;controls.target.z+=ev.dz;return;} /* Session 23: camera follows respawns */
   if(ev.type==="clearQuestEnemies"){pendingSpawn=null;combat.clearEnemies();questEnemyIds.clear();spawnOwner=null;return;}
   if(ev.type==="objectiveComplete" && ev.objective?.type==="goto")combat?.setCheckpoint({x:ev.objective.x,z:ev.objective.z},ev.objective.room||world.room||null);
-  if(ev.type==="objectiveRetry"){const cp=combat.getCheckpoint();if(["stealth","escape"].includes(ev.objective?.type)){characterRoot.position.x=ev.objective.start?.x??cp.x;characterRoot.position.z=ev.objective.start?.z??cp.z;}return;}
+  if(ev.type==="objectiveRetry"){
+    if(["stealth","escape"].includes(ev.objective?.type)){
+      /* Session 23 fix: the stealth / escape retry start sits a few metres from the objective, so only snap there when the player
+         is near it. A spotted event from an unrelated enemy while the player is far away no longer teleports them across the map. */
+      const cp=combat.getCheckpoint(), sx=ev.objective.start?.x??cp.x, sz=ev.objective.start?.z??cp.z;
+      const ox=Number.isFinite(ev.objective.x)?ev.objective.x:sx, oz=Number.isFinite(ev.objective.z)?ev.objective.z:sz;
+      if(Math.hypot(characterRoot.position.x-ox,characterRoot.position.z-oz)<=30){const dx=sx-characterRoot.position.x,dz=sz-characterRoot.position.z;characterRoot.position.x=sx;characterRoot.position.z=sz;camera.position.x+=dx;camera.position.z+=dz;controls.target.x+=dx;controls.target.z+=dz;}
+    }
+    return;
+  }
   if (ev.type === "spawnEnemies") {
     pendingSpawn = ev;
     flushSpawn();
