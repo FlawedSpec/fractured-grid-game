@@ -10,6 +10,7 @@ import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationC
 import { loadEcho7Vrm } from "./echo7vrm.js";
 import { loadKaizenVrm } from "./kaizenvrm.js";
 import { loadCustomVrm } from "./customvrm.js";
+import { createProceduralHair } from "./custom.js";
 import { createPostFx } from "./lowline/postfx.js";
 import "./kaizenpower.js";
 import { createEcho7 } from "./echo7.js";
@@ -157,7 +158,7 @@ let kaizenVrm = null; /* skinned Kaizen, loaded on first use */
 let kaizenLoading = null;
 let customVrm = null;
 let customVrmLoading = null;
-const vrmDeps = { THREE, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip };
+const vrmDeps = { getProceduralHair: (style) => createProceduralHair(customFigure, style), THREE, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip };
 function ensureCustomVrm() {
   customVrmLoading ||= loadCustomVrm(vrmDeps).then(group => {
     customVrm = group; group.visible = false; characterRoot.add(group);

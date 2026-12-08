@@ -742,6 +742,17 @@ function derivedBrowColor(THREE, hairColor, skinTone) {
   return `#${brow.getHexString()}`;
 }
 
+
+/* Session 26 fix: standalone copy of a procedural hairstyle (used by the VRM player for textured styles). */
+export function createProceduralHair(figure, style) {
+  const previous = figure.userData.look?.hairstyle;
+  buildHair(figure, style);
+  const clone = figure.userData.headGroup.clone(true);
+  clone.traverse(o => { if (o.isMesh) o.material = o.material.clone(); });
+  if (previous && previous !== style) buildHair(figure, previous);
+  return clone;
+}
+
 export function applyCustomLook(figure, lookInput) {
   const look = sanitizeCustomLook(lookInput);
   const m = figure.userData.materials;

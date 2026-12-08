@@ -1,7 +1,10 @@
 import { attachActions, makeClipLoader } from "./vrmactions.js";
+import { applyTintHooks } from "./looktint.js";
+import { createHairStyles } from "./hairstyles.js";
+import { createOutfitStyles } from "./outfitstyle.js";
 
 /* The Create avatar uses the dedicated crowd-quality player VRM. The procedural figure remains the fallback. */
-export async function loadCustomVrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip }) {
+export async function loadCustomVrm({ THREE, getProceduralHair, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip }) {
   const loader = new GLTFLoader();
   loader.register(p => new VRMLoaderPlugin(p));
   loader.register(p => new VRMAnimationLoaderPlugin(p));
@@ -30,7 +33,10 @@ export async function loadCustomVrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUti
   vrm.scene.position.y = -box.min.y * scale;
   group.add(vrm.scene);
 
+  const hairStyles = createHairStyles({ THREE, vrm, group, getProceduralHair });
+  const outfitStyles = createOutfitStyles({ THREE, vrm, group });
   const owned = [];
+  const tintMats = { iris: [], tops: [] };
   function applyLook(look = {}) {
     const hair = look.hairColor || "#292e3b", skin = look.skinTone || "#bd8461";
     const outfit = look.outfitPrimary || "#315b65", accent = look.outfitAccent || "#c7d9d2";
@@ -39,7 +45,9 @@ export async function loadCustomVrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUti
       if (!o.userData.customOwnedMaterials) {
         const originals = [].concat(o.material);
         o.userData.customOwnedMaterials = originals.map(src => {
-          const m = src.clone(); owned.push(m); return m;
+          const m = src.clone(); owned.push(m);
+          m.userData.fgOrigColor = src.color ? src.color.clone() : null;
+          return m;
         });
         o.material = Array.isArray(o.material) ? o.userData.customOwnedMaterials : o.userData.customOwnedMaterials[0];
       }
@@ -50,19 +58,26 @@ export async function loadCustomVrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUti
           m.color?.set(hair);
           m.shadeColorFactor?.set(new THREE.Color(hair).multiplyScalar(0.52));
         } else if (/(EyeIris|Iris|EyeColor)/i.test(n)) {
-          m.color?.set(look.eyeColor || "#65d9d1");
+          if (!tintMats.iris.includes(m)) tintMats.iris.push(m);
         } else if (/_SKIN/.test(m.name || "")) {
           m.color?.set(skin);
           m.shadeColorFactor?.set(new THREE.Color(skin).multiplyScalar(0.72));
         } else if (/(Tops|Shoes)/i.test(n)) {
           m.color?.set(outfit);
           m.shadeColorFactor?.set(new THREE.Color(outfit).multiplyScalar(0.55));
+          if (!/Outline/i.test(m.name || "") && !tintMats.tops.includes(m)) tintMats.tops.push(m);
         } else if (/Accessory|Bottoms/i.test(n)) {
           m.color?.set(accent);
           m.shadeColorFactor?.set(new THREE.Color(accent).multiplyScalar(0.58));
         }
       });
     });
+    /* Session 26 fix: eye colour + outfit accent via shader tint (see looktint.js). The accent ratio uses the
+       current primary colour so changing primary never shifts the accent regions. */
+    const pc = new THREE.Color(outfit);
+    applyTintHooks(THREE, tintMats, look, [pc.r, pc.g, pc.b]);
+    hairStyles?.apply(look);
+    outfitStyles?.apply(look);
     const build = look.build === "athletic" ? 1.06 : look.build === "slim" ? 0.97 : 1;
     const height = look.height === "short" ? 0.97 : look.height === "tall" ? 1.03 : 1;
     vrm.scene.scale.set(scale * build, scale * height, scale * build);
