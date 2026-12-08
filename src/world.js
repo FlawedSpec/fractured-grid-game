@@ -409,7 +409,7 @@ export function createWorld({
     forward.normalize();
     right.set(-forward.z, 0, forward.x).normalize();
     const run = keys.has("shift") || (joystickPointer !== null && inputLength > 0.7);
-    const speed = run ? 5.2 : 2.8;
+    const speed = (run ? 5.2 : 2.8)*(ui.moveScale?.()??1);
     if (moving) {
       const nx = inputX / inputLength;
       const ny = inputY / inputLength;

@@ -1,0 +1,9 @@
+import {budget,label,PROGRESSION,SOURCES} from './catalog.js';
+export const KEY='fractured-grid-abilities-v1';
+const blank=()=>({v:1,created:false,abilities:{},slots:[null,null,null],tiers:{},eased:{},unlockedNodes:[],slotsUnlocked:1});
+let state=blank();try{if(new URLSearchParams(location.search).get('story')==='reset')localStorage.removeItem(KEY);else {const s=JSON.parse(localStorage.getItem(KEY));if(s?.v===1&&s.created&&budget(s.abilities.a1).valid)state=s;}}catch{}
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(state));}catch{}};
+export const getState=()=>structuredClone(state);
+export function clear(){state=blank();try{localStorage.removeItem(KEY);}catch{}}
+export function setBuild(b){if(state.created||!budget(b).valid)return false;const name=String(b.name||'').replace(/[<>\x00-\x1f\x7f]/g,'').trim().slice(0,16)||`${label(b.source)} ${label(b.form)}`.slice(0,16);state={...blank(),created:true,abilities:{a1:{...structuredClone(b),id:'a1',name,tint:/^#[0-9a-f]{6}$/i.test(b.tint)?b.tint:SOURCES.find(s=>s.id===b.source).tint}},slots:['a1',null,null],tiers:{a1:1},eased:{a1:[]},unlockedNodes:['n_start']};persist();return true;}
+export function evaluate(done=[],notify=()=>{},choose){if(!state.created)return;const old=state.unlockedNodes;state.unlockedNodes=[];state.tiers.a1=1;const prior=state.eased.a1;state.eased.a1=[];for(const n of PROGRESSION){if(!n.requires.every(r=>r.quest?done.includes(r.quest):state.unlockedNodes.includes(r.node)))continue;state.unlockedNodes.push(n.id);if(n.type==='tier'){state.tiers.a1=n.tier;if(!old.includes(n.id))notify(`Ability upgraded: ${state.abilities.a1.name} · Tier II`);}if(n.type==='ease'){const costs=state.abilities.a1.costs;const id=costs.find(c=>c.id===prior[0])?.id||choose?.(costs)||costs[0].id;state.eased.a1=[id];if(!old.includes(n.id))notify(`Cost eased: ${label(id)}`);}}persist();}

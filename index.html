@@ -118,14 +118,9 @@
 </head>
 <body class="editor-collapsed">
   <canvas id="scene" aria-label="Interactive 3D anime character creator scene"></canvas>
-  <div class="status" id="status">Fractured Grid · ECHO-7</div>
+  <div class="status" id="status">Fractured Grid · Custom</div>
   <div class="bottom-ui" id="bottom-ui">
-    <nav class="character-select" aria-label="Character selection">
-      <button class="character-button" type="button" data-character="echo7" aria-pressed="true"><span class="character-name">ECHO-7</span><span class="character-note">Selected</span></button>
-      <button class="character-button" type="button" data-character="kaizen" aria-pressed="false"><span class="character-name">Kaizen</span><span class="character-note">Glitch Ronin</span></button>
-      <button class="character-button coming-soon" type="button" data-character="trynix" aria-pressed="false"><span class="character-name">Trynix</span><span class="character-note">Coming soon</span></button>
-      <button class="character-button" type="button" data-character="create" aria-pressed="false"><span class="character-name">Create Your Own</span><span class="character-note">Customize</span></button>
-    </nav>
+    <div class="character-select">Create your player</div>
     <div class="hint" id="hint">Drag to spin · pinch or scroll to zoom</div>
     <button class="world-button" id="enter-world" type="button">Enter the Grid</button>
   </div>
@@ -163,7 +158,7 @@
     </div>
   </div>
   <aside class="world-hud" id="world-hud" aria-live="polite" hidden>
-    <span class="world-compass" aria-hidden="true">N ◇</span><strong>Neon Plaza · Fractured Grid</strong><span id="world-character">ECHO-7</span><span class="world-hint" id="world-hint">WASD to move</span>
+    <span class="world-compass" aria-hidden="true">N ◇</span><strong>Neon Plaza · Fractured Grid</strong><span id="world-character">Custom</span><span class="world-hint" id="world-hint">WASD to move</span>
   </aside>
   <div class="joystick" id="joystick" aria-label="Movement joystick" hidden><div class="joystick-base" id="joystick-base"><div class="joystick-stick" id="joystick-stick"></div></div></div>
   <script type="module" src="./src/main.js"></script>

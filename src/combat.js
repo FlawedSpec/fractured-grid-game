@@ -1,3 +1,4 @@
+import {createRuntime} from "./abilities/runtime.js";
 import { createEnemyArt } from "./enemyart.js";
 /* Real-time action combat for Fractured Grid (cel-shaded, outlined).
    createCombat({ scene, THREE, camera, player, ui, onEvent, character, collides?, setFacing?, toonGradient?, bounds?, canvas? })
@@ -217,6 +218,10 @@ export function createCombat({
     stunNear: (pos, radius, secs) => { for (const e of enemies) if (e.state !== "dying" && Math.hypot(e.x - pos.x, e.z - pos.z) < radius) { e.stun = Math.max(e.stun, secs); e.state = "stunned"; if(e.attacking){e.attacking=false;attackers=Math.max(0,attackers-1);} } }
   };
 
+  const runtime=createRuntime(ctx,P);
+  const badge=btnSpecial.appendChild(Object.assign(document.createElement('span'),{className:'ab-badge'}));badge.style.display='none';
+  const lockedButtons=[2,3].map(i=>{const b=makeButton(cluster,{cls:'ability-lock a'+i,label:'🔒 A'+i,onPress:()=>{}});b.disabled=true;return b;});
+  function setLoadout(slots){if(!slots[0])return;powerDef=slots[0];COMBO=DEFAULT_COMBO;runtime.set(powerDef);btnSpecial.querySelector('.lbl').textContent='A1';btnSpecial.style.borderColor=powerDef.tint;keysHint.textContent='J Strike  Space Dodge  Q '+powerDef.name+'  R 🔒  T 🔒';}
   function addFx(obj, life, update) {
     root.add(obj);
     const f = { obj, life, max: life, update };
@@ -387,6 +392,9 @@ export function createCombat({
 
   function updateEnemy(e, dt, allowVrm = true) {
     const def = e.def, m = e.m;
+    for(const k of ['abilitySlow','abilityBlind','abilityLight','abilitySand'])e[k]=Math.max(0,(e[k]||0)-dt);
+    if(e.abilityBurn>0&&e.state!=='dying'){const n=Math.min(dt,e.abilityBurn);e.abilityBurn-=n;e.hp-=n*e.abilityBurnRate;if(e.hp<=0)kill(e);}
+
     e.spawnT = Math.min(1, e.spawnT + dt * 3);
     const tgt = P.decoy && P.decoy.t > 0 ? P.decoy : player.position;
     const px = tgt.x, pz = tgt.z;
@@ -421,7 +429,7 @@ export function createCombat({
       let blocked = false;
       for (let k=1;k<5;k++) { const f=k/5; if(collides(e.x+seeDx*f,e.z+seeDz*f)){blocked=true;break;} }
       const cone = (def.cone || 1.05) * (difficulty==="Hard" ? 0.9 : difficulty==="Story" ? 1.12 : 1);
-      const visible = !e.stun && !blocked && seeDist < (def.vision || def.aggro) && dot > Math.cos(cone);
+      const visible = !e.abilityBlind && !e.stun && !blocked && seeDist < (def.vision || def.aggro)*(e.abilitySand?.7:1) && dot > Math.cos(cone);
       if (visible) {
         e.alert = Math.min(1, e.alert + dt / ((def.suspicion || 1.5) * (difficulty==="Hard"?0.82:difficulty==="Story"?1.25:1)));
         e.spotted = e.alert >= 1;
@@ -447,11 +455,11 @@ export function createCombat({
         else {
           const tx=decoyActive?P.decoy.x:player.position.x, tz=decoyActive?P.decoy.z:player.position.z;
           const vx=tx-e.x,vz=tz-e.z,vd=Math.hypot(vx,vz)||1, nx=vx/vd,nz=vz/vd;
-          const speed=def.speed*(e.phaseSpeed||1)*(difficulty==="Hard"?1.12:difficulty==="Story"?0.82:1);
+          const speed=def.speed*(e.abilitySlow?e.abilitySpeed:1)*(e.phaseSpeed||1)*(difficulty==="Hard"?1.12:difficulty==="Story"?0.82:1);
           const want = attackers >= 2 ? 3.0 : def.attackRange * 0.8;
           if (vd > want) moveEntity(e,nx*speed*dt,nz*speed*dt);
           else if (attackers >= 2) moveEntity(e,-nz*speed*.45*dt,nx*speed*.45*dt);
-          if (vd < (def.heavy ? Math.max(def.attackRange, 3.6) : def.attackRange) && attackers < 2) { e.state="windup"; e.t=def.windup; e.attacking=true; attackers++; e.dir.set(nx,0,nz); e.hit=false; }
+          if (vd < (def.heavy ? Math.max(def.attackRange, 3.6) : def.attackRange) && attackers < 2) { e.state="windup"; e.t=def.windup*(e.abilityLight?1.25:1); e.attacking=true; attackers++; e.dir.set(nx,0,nz); e.hit=false; }
         }
       } else if (e.state === "windup") {
         e.t -= dt;
@@ -623,7 +631,7 @@ export function createCombat({
     if (!collides(player.position.x, nz)) player.position.z = nz;
   }
   function attack() {
-    if (!active || paused || document.body.classList.contains("story-busy") || P.down > 0 || P.dodgeT > 0) return;
+    if (runtime.lag || !active || paused || document.body.classList.contains("story-busy") || P.down > 0 || P.dodgeT > 0) return;
     if (P.atkT > 0) { if (P.atkT < P.atkDur * 0.75) P.queued = true; return; }
     startSwing();
   }
@@ -674,7 +682,7 @@ export function createCombat({
         const dot = (dx * faceX + dz * faceZ) / (d || 1); /* Session 23: use the saved facing (tmp may be overwritten) */
         if (Math.acos(Math.min(1, Math.max(-1, dot))) > c.arc / 2 + 0.15) continue;
       }
-      hurtEnemy(e, c.damage, { x: player.position.x, z: player.position.z }, c.knock, c.shape === "ring" ? 0.5 : 0);
+      hurtEnemy(e, c.damage*runtime.strike*(e.abilityMark?1.2:1), { x: player.position.x, z: player.position.z }, c.knock, c.shape === "ring" ? 0.5 : 0); e.abilityMark=false;
       hits++;
     }
     if (hits) { P.en = Math.min(P.maxEn, P.en + 5 * hits); kick = Math.max(kick, c.shape === "ring" ? 0.22 : 0.1); }
@@ -683,7 +691,7 @@ export function createCombat({
     P.lvx += faceX * c.lunge * 0.5 / LUNGE_TIME; P.lvz += faceZ * c.lunge * 0.5 / LUNGE_TIME; P.lungeT = LUNGE_TIME;
   }
   function dodge() {
-    if (!active || paused || document.body.classList.contains("story-busy") || P.down > 0 || P.dodgeT > 0 || P.dodgeCD > 0) return;
+    if (runtime.lag || !active || paused || document.body.classList.contains("story-busy") || P.down > 0 || P.dodgeT > 0 || P.dodgeCD > 0) return;
     animFx()?.play(powerDef.anim?.dodge, { dur: 0.46 });
     P.dodgeT = 0.24; P.dodgeCD = 0.85; P.iframes = Math.max(P.iframes, difficulty==="Story"?0.55:difficulty==="Hard"?0.32:0.4); P.atkT = 0; P.queued = false; P.comboWindow = 0;
     P.facing = player.rotation.y;
@@ -697,18 +705,9 @@ export function createCombat({
       setTimeout(() => !disposed && addFx(g, 0.35, (f) => { mat.opacity = 0.5 * f.life / f.max; g.scale.setScalar(0.5 * f.life / f.max + 0.1); }), i * 45);
     }
   }
-  function special() {
-    if (!active || paused || document.body.classList.contains("story-busy") || P.down > 0) return;
-    if (P.specialCD > 0 || P.en < powerDef.cost || P.power) return;
-    P.en -= powerDef.cost; P.specialCD = powerDef.cooldown;
-    const kind = POWER_KINDS[powerDef.kind];
-    P.power = kind(ctx, powerDef);
-    if (powerDef.anim?.power) animFx()?.play(powerDef.anim.power, { dur: powerDef.anim.powerDur ?? 0.7, start: powerDef.anim.powerStart });
-    lumiPulse = 1.5;
-    floatText(tmp.set(player.position.x, 2.3, player.position.z), powerDef.name, "");
-    onEvent({ type: "special", power: powerDef.id });
-  }
+  function special(){if(!active||paused||document.body.classList.contains('story-busy')||P.down>0)return;P.facing=player.rotation.y;if(runtime.cast()){floatText(tmp.set(player.position.x,2.3,player.position.z),powerDef.name);onEvent({type:'special',power:powerDef.id});}else if(runtime.why){floatText(tmp.set(player.position.x,2.3,player.position.z),runtime.why);}}
   function playerStruck(dmg, e) {
+    if(runtime.shield)return false;
     if (P.power?.blocks) {
       P.power.absorb({ x: (e.x + player.position.x) / 2, y: 1, z: (e.z + player.position.z) / 2 });
       P.en = Math.min(P.maxEn, P.en + 8);
@@ -723,6 +722,7 @@ export function createCombat({
   }
   function damagePlayer(dmg, from) {
     if (P.down > 0) return false;
+    dmg *= runtime.exposed;
     dmg *= difficulty==="Hard"?1.28:difficulty==="Story"?0.62:1;
     if (from) markFightCheckpoint(); /* Session 23: lock the pre-fight safe stand */
     P.hp = Math.max(0, P.hp - dmg);
@@ -792,6 +792,7 @@ export function createCombat({
     time = t ?? time + dt;
     const realDt=dt;
     if(hitstop>0){hitstop=Math.max(0,hitstop-dt);tickPools(dt);updateFloatText(dt);kick=Math.max(0,kick-dt*1.1);return;}
+    runtime.tick(dt);
     // player timers
     P.iframes = Math.max(0, P.iframes - dt);
     if (P.decoy) P.decoy.t -= dt;
@@ -811,7 +812,7 @@ export function createCombat({
     if (Math.abs(P.vx) + Math.abs(P.vz) > 0.02) { pushPlayer(P.vx * dt, P.vz * dt); const d = Math.exp(-10 * dt); P.vx *= d; P.vz *= d; }
     if (P.lungeT > 0) { const step = Math.min(dt, P.lungeT); P.lungeT -= step; pushPlayer(P.lvx * step, P.lvz * step); if (P.lungeT <= 0) { P.lungeT = 0; P.lvx = 0; P.lvz = 0; } }
     if (P.power) { if (P.power.update(dt)) { P.power.dispose(); P.power = null; } }
-    if (!P.power) P.en = Math.min(P.maxEn, P.en + 3.5 * dt);
+    if (!P.power) P.en = Math.min(P.maxEn, P.en + 3.5 * dt * runtime.regen);
     if (P.down > 0) { P.down -= dt; if (P.down <= 0) reboot(); }
     // enemies
     tickAmbient(dt);
@@ -842,9 +843,11 @@ export function createCombat({
     enNow.style.width = (P.en / P.maxEn * 100) + "%";
     bars.children[0].setAttribute("aria-valuenow", Math.round(P.hp));
     bars.children[1].setAttribute("aria-valuenow", Math.round(P.en));
-    const cdK = P.specialCD > 0 ? P.specialCD / powerDef.cooldown : 0;
+    const cdK = Math.min(1,runtime.cd / powerDef.cooldown);
     btnSpecial.querySelector(".cd").style.transform = `scaleY(${cdK})`;
-    btnSpecial.classList.toggle("off", P.en < powerDef.cost || P.specialCD > 0);
+    btnSpecial.title=`Heat ${Math.round(runtime.heat)} · Charges ${runtime.charges}`;
+    if(badge){const t=runtime.badge;if(badge.textContent!==t){badge.textContent=t;badge.style.display=t?'block':'none';}}
+    btnSpecial.classList.toggle("off", runtime.locked || runtime.cd > 0);
     btnDodge.querySelector(".cd").style.transform = `scaleY(${P.dodgeCD / 0.85})`;
     placeBars();
   }
@@ -879,8 +882,8 @@ export function createCombat({
     bars.hidden = !active;
     keysHint.hidden = !(active && !touch);
     document.getElementById("fg-actions")?.classList.toggle("on", touch && active);
-    if (active) { P.hp = P.maxHp; P.down = 0; down.classList.remove("on"); P.facing = player.rotation.y; if (!lumi) buildLumi(); }
-    else { clearEnemies(); P.power?.dispose?.(); P.power = null; down.classList.remove("on"); while (dmgLayer.length) dmgLayer.pop().node.remove(); }
+    if (active) { P.hp = P.maxHp; P.down = 0; down.classList.remove("on"); P.facing = player.rotation.y;  }
+    else { runtime.set(null); clearEnemies(); P.power?.dispose?.(); P.power = null; down.classList.remove("on"); while (dmgLayer.length) dmgLayer.pop().node.remove(); }
   }
   function setCharacter(id) {
     powerDef = POWERS[id] || powerDef;
@@ -889,10 +892,10 @@ export function createCombat({
     btnSpecial.querySelector(".lbl").textContent = powerDef.label || "Power";
     if (powerDef.icon && ICONS[powerDef.icon]) btnSpecial.querySelector("svg")?.replaceWith(Object.assign(document.createElement("span"), { innerHTML: ICONS[powerDef.icon] }).firstElementChild);
     keysHint.innerHTML = `<kbd>J</kbd>Strike<span></span><kbd>Space</kbd>Dodge<span></span><kbd>${(powerDef.key || "q").toUpperCase()}</kbd>${powerDef.name}`;
-    if (lumi) { root.remove(lumi); lumi = null; buildLumi(); }
+    if (lumi) { root.remove(lumi); lumi = null; }
   }
   function dispose() {
-    disposed = true;
+    disposed = true; runtime.dispose();lockedButtons.forEach(b=>b.remove());
     window.removeEventListener("keydown", onKey);
     if (canvas) { canvas.removeEventListener("pointerdown", onPointerDown); canvas.removeEventListener("pointerup", onPointerUp); }
     clearEnemies();
@@ -903,9 +906,9 @@ export function createCombat({
     for (const o of owned) o.dispose?.();
   }
   return {
-    getShake: () => kick, update, setActive, setPaused, spawn, spawnDrones, onQuestEvent, attack, dodge, special, damagePlayer: (n, from) => damagePlayer(n, from), setCharacter, clearEnemies, setDifficulty, setCheckpoint, getCheckpoint, clearAmbient, dispose,
+    getShake: () => kick, update, setActive, setPaused, spawn, spawnDrones, onQuestEvent, attack, dodge, special, damagePlayer: (n, from) => damagePlayer(n, from), setCharacter, setLoadout, getMoveScale:()=>runtime.move, clearEnemies, setDifficulty, setCheckpoint, getCheckpoint, clearAmbient, dispose,
     getState: () => ({
-      hp: P.hp, en: P.en, combo: P.combo, dodging: P.dodgeT > 0, iframes: P.iframes, down: P.down > 0, power: !!P.power, specialCD: P.specialCD,
+      hp: P.hp, en: P.en, combo: P.combo, dodging: P.dodgeT > 0, iframes: P.iframes, down: P.down > 0, power: !!P.power, specialCD: P.specialCD, ability:{cd:runtime.cd,heat:runtime.heat,charges:runtime.charges,locked:runtime.locked,lag:runtime.lag,shield:runtime.shield,move:runtime.move},
       difficulty, checkpoint:{x:checkpoint.x,z:checkpoint.z}, enemies: enemies.map((e) => ({ id: e.id, type:e.type, hp: e.hp, state: e.state, x: e.x, z: e.z, alert:e.alert, patrol:e.patrol }))
     })
   };

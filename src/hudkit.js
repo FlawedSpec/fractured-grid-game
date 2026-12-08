@@ -162,3 +162,5 @@ journalStyle.textContent=`
 }
 `;
 document.head.append(journalStyle);
+
+const abilityStyle=document.createElement('style');abilityStyle.textContent=`.fg-actions .ability-lock{position:absolute;width:48px;height:48px;opacity:.55;pointer-events:none}.fg-actions .a2{right:0;bottom:166px}.fg-actions .a3{right:54px;bottom:151px}.ability-glitch{display:none;position:fixed;inset:0;pointer-events:none;z-index:19;background:repeating-linear-gradient(0deg,transparent 0 5px,#a000ff22 6px 8px);box-shadow:inset 5px 0 #ff004455,inset -5px 0 #00ffff55}.ability-glitch.on{display:block}.fg-btn .ab-badge{position:absolute;left:50%;top:-16px;transform:translateX(-50%);font:700 11px monospace;color:#fff;background:rgba(5,2,10,.8);border-radius:8px;padding:1px 6px;white-space:nowrap;pointer-events:none}`;document.head.append(abilityStyle);

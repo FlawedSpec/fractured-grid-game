@@ -308,8 +308,9 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, gradientMap: toonGradient, ...extra });
   function buildNpcs() {
     npcGroup = new THREE.Group(); npcGroup.name = "Story NPCs"; group.add(npcGroup);
-    for (const def of data.npcs) {
-      if (def.hideFor === playerKey || (def.showFor && def.showFor !== playerKey)) continue;
+    for (const original of data.npcs) {
+ const def=playerKey==="custom"&&original.id==="echo7"?{...original,pos:[-3,-9]}:original;
+      if (playerKey!=="custom"&&(def.hideFor === playerKey || (def.showFor && def.showFor !== playerKey))) continue;
       const holder = new THREE.Group(); holder.position.set(def.pos[0], heightAt(...def.pos), def.pos[1]);
       let parts = {};
       if (def.kind === "orb") {
@@ -393,12 +394,12 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   async function enter({ characterName = "ECHO-7" } = {}) {
     active = true;
     playerName = characterName;
-    isEcho7 = characterName === "ECHO-7";
-    playerKey = isEcho7 ? "echo7" : "kaizen";
+    isEcho7 = false;
+    playerKey = "custom";
     try { await load(); } catch (error) { console.warn("Story data unavailable", error); return; }
     if (!active) return;
     if (/[?&]story=reset/.test(location.search)) flags.reset();
-    flags.set("player_kaizen", playerKey === "kaizen");
+    flags.set("player_kaizen", true);
     buildNpcs();
     if (!/[?&]npcvrm=off/.test(location.search)) npcVrm.attachAll(npcs, () => active && npcGroup !== null);
     if (!flags.has("intro_seen") || /[?&]story=intro/.test(location.search)) startCutscene("intro");

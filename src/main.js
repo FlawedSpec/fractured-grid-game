@@ -1,3 +1,7 @@
+import * as abilities from "./abilities/save.js";
+import {mountBuilder} from "./abilities/builder.js";
+import {createVfx} from "./abilities/vfx.js";
+import {buildPowerDef} from "./abilities/runtime.js";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -174,7 +178,7 @@ function ensureKaizen() {
 const currentFigure = () => selectedCharacter === "create" ? (customVrm || customFigure) : selectedCharacter === "kaizen" ? (kaizenVrm || echoFigure()) : echoFigure();
 let currentVrm = null;
 let vrmWrapper = null;
-let selectedCharacter = "echo7";
+let selectedCharacter = "create";
 let customLook = initialLook;
 let statusTimer = 0;
 let editorExpanded = false;
@@ -290,53 +294,11 @@ function setEditorExpanded(expanded) {
 toggleEditor.addEventListener("click", () => setEditorExpanded(!editorExpanded));
 const characterButtons = [...document.querySelectorAll(".character-button")];
 
-function setSelectedCharacter(character) {
-  selectedCharacter = character;
-  const showingCustom = character === "create";
-  const showingKaizen = character === "kaizen";
-  if (showingKaizen && !kaizenVrm) ensureKaizen();
-  if (showingCustom && !customVrm) ensureCustomVrm();
-  echo7.visible = !showingCustom && !showingKaizen && !echoVrm && echoVrmFailed;
-  if (echoVrm) echoVrm.visible = !showingCustom && !(showingKaizen && kaizenVrm);
-  if (kaizenVrm) kaizenVrm.visible = showingKaizen;
-  customFigure.visible = showingCustom && !customVrm;
-  if (customVrm) customVrm.visible = showingCustom;
-  if (vrmWrapper) vrmWrapper.visible = false;
-  for (const button of characterButtons) {
-    const selected = button.dataset.character === character;
-    button.setAttribute("aria-pressed", selected ? "true" : "false");
-    const note = button.querySelector(".character-note");
-    if (button.dataset.character === "trynix") {
-      note.textContent = "Coming soon";
-      button.classList.add("coming-soon");
-    } else {
-      note.textContent = selected ? "Selected" : (button.dataset.character === "create" ? "Customize" : button.dataset.character === "kaizen" ? "Glitch Ronin" : "");
-      button.classList.remove("coming-soon");
-    }
-  }
-  const visible = showingCustom;
-  editor.dataset.visible = visible ? "true" : "false";
-  editor.setAttribute("aria-hidden", visible ? "false" : "true");
-  bodyElement.classList.toggle("editor-visible", visible);
-  if (visible) setEditorExpanded(window.matchMedia("(min-width: 700px)").matches || editorExpanded);
-  else setEditorExpanded(false);
-  window.clearTimeout(statusTimer);
-  refreshStatus();
-  try { localStorage.setItem("fractured-grid-selected-character", character); } catch { /* Storage may be blocked. */ }
+function setSelectedCharacter() {
+ selectedCharacter="create"; echo7.visible=false; customFigure.visible=!customVrm; if(customVrm)customVrm.visible=true; else ensureCustomVrm();
+ if(echoVrm)echoVrm.visible=false;if(kaizenVrm)kaizenVrm.visible=false;if(vrmWrapper)vrmWrapper.visible=false;
+ editor.dataset.visible="true";editor.setAttribute("aria-hidden","false");bodyElement.classList.add("editor-visible");setEditorExpanded(true);refreshStatus();try{localStorage.setItem("fractured-grid-selected-character","create");}catch{}
 }
-for (const button of characterButtons) {
-  button.addEventListener("click", () => {
-    const character = button.dataset.character;
-    if (character === "trynix") {
-      window.clearTimeout(statusTimer);
-      status.textContent = "Coming soon";
-      statusTimer = window.setTimeout(refreshStatus, 1200);
-      return;
-    }
-    setSelectedCharacter(character);
-  });
-}
-
 function fitVrm(vrm) {
   const model = vrm.scene;
   model.position.set(0, 0, 0);
@@ -373,7 +335,7 @@ const postfx = createPostFx({ THREE, renderer, scene, camera });
 const world = createWorld({
   THREE, scene, camera, controls, renderer, toonGradient, makeMaterial, characterRoot,
   creatorObjects: [platform, floor, grid],
-  ui: { enterButton, settingsButton: settingsWrap, backButton: settingsButton, hud: worldHud, hudHint: worldHint, joystick, joystickBase, stick: joystickStick, bottomUI, editor, quality: () => postfx.quality }
+  ui: { enterButton, settingsButton: settingsWrap, backButton: settingsButton, hud: worldHud, hudHint: worldHint, joystick, joystickBase, stick: joystickStick, bottomUI, editor, quality: () => postfx.quality, moveScale:()=>combat.getMoveScale() }
 });
 /* Graphics chip in the world HUD: High (bloom + wet reflections + shadows) / Low (phones default). */
 const gfxChip = document.querySelector("#gfx-toggle");
@@ -424,6 +386,7 @@ function routeEvent(ev) {
     if (ev.step >= 3) flags.set("drones_cleared", true);
   }
   if(flags && ev.type==="questComplete")flags.set(ev.id+"_complete",true);
+ if(ev.type==="questComplete")refreshAbilities();
   if (flags && ev.type === "questComplete" && ev.id === "cracked_signal") {
     flags.set("drones_cleared", true);
     flags.set("cracked_signal_complete", true);
@@ -472,7 +435,7 @@ window.addEventListener("talk", (event) => {
   if (npc) quests.notify({ type: "talk", npc });
 });
 enterButton.addEventListener("click", async () => {
-  if (selectedCharacter === "kaizen" && !kaizenVrm) { enterButton.disabled = true; await ensureKaizen(); enterButton.disabled = false; if (!kaizenVrm) return; }
+ if(!abilities.getState().created){setEditorExpanded(true);builder.open("Abilities","Build your starting ability");return;}
   if (selectedCharacter === "create" && !customVrm) { enterButton.disabled = true; await ensureCustomVrm(); enterButton.disabled = false; }
   const figure = currentFigure();
   const characterName = selectedCharacter === "create" ? (customLook.name.trim() || "Custom") : selectedCharacter === "kaizen" ? "Kaizen" : "ECHO-7";
@@ -487,11 +450,12 @@ enterButton.addEventListener("click", async () => {
   await Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order","listening_wall","knowledge_shared","heat_of_the_hunt","not_alone","permission_to_leave","i_chose"].map(id=>quests.load("./src/quests/"+id+".json")));
   world.enter({ figure, characterName });
   lastCombatRoom=world.room;
-  combat.setCharacter(characterName === "Kaizen" ? "kaizen" : "echo7");
+  refreshAbilities();
   combat.setCheckpoint({x:2.6,z:3.1},null); syncDifficulty();
   combat.setActive(true);
   quests.setActive(true);
   Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order","listening_wall","knowledge_shared","heat_of_the_hunt","not_alone","permission_to_leave","i_chose"].map(id=>quests.load("./src/quests/"+id+".json"))).then(([def]) => {
+    refreshAbilities();
     syncStoryFlags(def, quests.getState());
     queueResumeSpawn(def, quests.getState());
   }).catch((error) => console.warn("Quest data unavailable", error));
@@ -511,6 +475,7 @@ function leaveWorld() {
   setSettingsOpen(false);
 }
 function wipeCharacterAndReturn() {
+ abilities.clear();builder.reset();
   try {
     localStorage.removeItem("fractured-grid-selected-character");
     localStorage.removeItem("fractured-grid-quests-v2");
@@ -552,18 +517,11 @@ window.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && settingsPanel && !settingsPanel.hidden) setSettingsOpen(false);
 });
 
-const remembered = (() => {
-  try { return localStorage.getItem("fractured-grid-selected-character"); } catch { return null; }
-})();
-setSelectedCharacter(remembered === "create" ? "create" : remembered === "kaizen" ? "kaizen" : "echo7");
-await loadVrmFromQuery();
-loadEcho7Vrm({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip }).then((group) => {
-  echoVrm = group;
-  characterRoot.add(group);
-  window.__echoVrm = group;
-  if (!world.isActive()) setSelectedCharacter(selectedCharacter);
-  else group.visible = false;
-}).catch((error) => { console.warn("Skinned ECHO-7 failed to load; keeping the built-in model.", error); echoVrmFailed = true; if (!world.isActive()) setSelectedCharacter(selectedCharacter); });
+const previewVfx=createVfx({THREE,scene});
+const builder=mountBuilder({preview(b){previewVfx.clear();const ry=characterRoot.rotation.y;previewVfx.demo(b.form,{x:characterRoot.position.x,z:characterRoot.position.z,fx:Math.sin(ry),fz:Math.cos(ry),tint:b.tint});},onConfirm(){refreshAbilities();}});
+function refreshAbilities(){abilities.evaluate(quests.getState().done,msg=>{const n=document.createElement('div');n.className='fg-hud fg-toast big';n.textContent=msg;n.style.cssText='position:fixed;top:22%;left:50%;transform:translateX(-50%);z-index:40;text-align:center;max-width:86vw';document.body.append(n);setTimeout(()=>n.remove(),4000);},costs=>[...costs].sort((a,b)=>b.level-a.level)[0].id);const a=abilities.getState();if(a.created)combat.setLoadout([buildPowerDef(a.abilities.a1,a.tiers.a1,a.eased.a1),null,null]);}
+window.__abilities={getState:abilities.getState,evaluate:refreshAbilities,setBuild:abilities.setBuild};
+setSelectedCharacter();refreshAbilities();await loadVrmFromQuery();
 window.__world = world; window.__renderer = renderer; window.__scene = scene;
 window.__cam = camera;
 window.__controls = controls;
@@ -588,6 +546,7 @@ let lastCombatRoom = null;
 function animate() {
   requestAnimationFrame(animate);
   const delta = Math.min(clock.getDelta(), 0.05);
+  previewVfx.tick(delta);
   const time = clock.elapsedTime;
   if (world.isActive()) {
     world.update(delta, time);
