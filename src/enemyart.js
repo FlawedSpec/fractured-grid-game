@@ -6,10 +6,11 @@ import { VRMAnimationLoaderPlugin, createVRMAnimationClip } from "@pixiv/three-v
 import { attachArmor } from "./armor_ref.js";
 
 const BASES = {
-  trooper: ["./assets/vrm/shibu_crowd.vrm", "./assets/vrm/vivi_crowd.vrm"],
-  enforcer: ["./assets/vrm/victoria_crowd.vrm"],
-  scout: ["./assets/vrm/vivi_crowd.vrm"],
-  redactor: ["./assets/vrm/victoria_crowd.vrm"]
+  /* Session 24b: enemies use the male CC0 base (Sakurada Fumiriya, pants + coat) instead of the dress-wearing female bodies. */
+  trooper: ["./assets/vrm/saku_crowd.vrm"],
+  enforcer: ["./assets/vrm/saku_crowd.vrm"],
+  scout: ["./assets/vrm/saku_crowd.vrm"],
+  redactor: ["./assets/vrm/saku_crowd.vrm"]
 };
 const CLIPS = {
   idle: "./assets/char/Idle_Loop.vrma", patrol: "./assets/char/Walk_Loop.vrma",
@@ -64,7 +65,7 @@ export function createEnemyArt(T, own, gradient) {
       for(const [s,p] of [[-1,bladeL],[1,bladeR]])mesh(sphere,body,s*.40,0,0,.29,.045,.15,p);
       mesh(ring,accent,0,0,0,.49,.49,.49,halo,false).rotation.x=Math.PI/2;halo.position.y=-.22;
     }
-    const art={body3d,mats:{body,accent,eyeMat,haloMat},parts:{core,eye,bladeL,bladeR,halo},visual,outlines,tails,baseScale:body3d.scale.clone(),vrm:null,mixer:null,actions:{},armor:null,mode:"procedural"};
+    const art={hoverY:def.hover||0,body3d,mats:{body,accent,eyeMat,haloMat},parts:{core,eye,bladeL,bladeR,halo},visual,outlines,tails,baseScale:body3d.scale.clone(),vrm:null,mixer:null,actions:{},armor:null,mode:"procedural"};
     return art;
   }
   const builders={glitch_drone:d=>build(d,'survey'),dominion_guard:d=>build(d,'trooper'),dominion_patrol:d=>build(d,'trooper'),dominion_response:d=>build(d,'trooper'),dominion_enforcer:d=>build(d,'enforcer'),erasure_drone:d=>build(d,'erasure'),erasure_scout:d=>build(d,'scout'),the_redactor:d=>build(d,'redactor')};
@@ -109,8 +110,8 @@ export function createEnemyArt(T, own, gradient) {
     const id=g.getImageData(0,0,w,h),d=id.data;
     for(let i=0;i<d.length;i+=4){
       const l=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)/255;
-      const v=mode==="dark"?(32+l*78):(150+l*105);
-      const tr=mode==="dark"?.92:.97,tb=mode==="dark"?1.12:1.06;
+      const v=mode==="dark"?(24+l*64):(mode==="coat"?(26+l*64):(150+l*105));
+      const tr=mode==="dark"?.95:mode==="coat"?.95:.97,tb=mode==="dark"?1.12:mode==="coat"?1.18:1.06;
       d[i]=Math.min(255,v*tr);d[i+1]=Math.min(255,v);d[i+2]=Math.min(255,v*tb);
     }
     g.putImageData(id,0,0);
@@ -131,8 +132,8 @@ export function createEnemyArt(T, own, gradient) {
           const n=(src.name||"")+" "+(o.name||"");
           /* Keep the VRoid texture detail (folds, seams, shading) but push it to a black-glass / porcelain-white value range; flat colours looked like mannequins. */
           if(kind==="trooper"||kind==="enforcer"||kind==="scout"||kind==="redactor"){
-            const mode=(kind==="trooper"||kind==="enforcer")?"dark":"white";
-            if(/hair|face|eye|brow|lash|mouth/i.test(n)){m.color?.set(mode==="dark"?"#3d4666":"#d6dbec");}
+            const mode="dark";
+            if(/hair|face|eye|brow|lash|mouth/i.test(n)){m.color?.set("#1a1d2c");}
             else{
               m.color?.set("#ffffff");
               if(m.map?.image)m.map=tintedTexture(m.map,mode);else m.color?.set(mode==="dark"?"#3d4666":"#d6dbec");
@@ -145,7 +146,7 @@ export function createEnemyArt(T, own, gradient) {
         });
         o.material=Array.isArray(o.material)?cloned:cloned[0];
       });
-      const height=kind==="redactor"?1.69:kind==="enforcer"?1.8:1.8;
+      const height=kind==="redactor"?1.68:kind==="enforcer"?1.8:1.8;
       const box=new T.Box3().setFromObject(scene), h=Math.max(.1,box.max.y-box.min.y), scale=height/h;
       scene.scale.setScalar(scale);scene.position.y=-box.min.y*scale;
       const armorKind=kind==="trooper"||kind==="enforcer"||kind==="scout"||kind==="redactor"?kind:null;
@@ -167,6 +168,8 @@ export function createEnemyArt(T, own, gradient) {
         clip.tracks=clip.tracks.filter(track=>!/Normalized_J_Bip_C_Hips\.position/.test(track.name));
         actions[clipNames[i]]=mixer.clipAction(clip);
       }
+      /* 24b: combat floats the enemy group at def.hover (procedural bodies are centred on it). A VRM body stands on its feet, so drop it to the ground. */
+      root.position.y=-(art.hoverY||0)/(art.body3d.scale.y||1);
       art.body3d.add(root);art.parts.core.visible=false;art.vrm={scene,root,base,mats,outlineMats};art.mats.eyeMat=armor?.eyeMat||art.mats.eyeMat;art.mixer=mixer;art.actions=actions;art.armor=armor;art.mode="vrm";
       art.setState?.("idle");mixer.update(0);art.applyPose();
       /* Keep the body root free of animation root motion; logical x/z stays authoritative. */
