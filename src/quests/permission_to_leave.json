@@ -31,6 +31,31 @@
       "room": "transit"
     },
     {
+      "type": "defend",
+      "enemy": "erasure_drone",
+      "count": 3,
+      "duration": 16,
+      "text": "Shield evacuees while core charge falls",
+      "spawn": {
+        "x": 35,
+        "z": 58,
+        "points": [
+          {
+            "x": 35,
+            "z": 58
+          },
+          {
+            "x": 38,
+            "z": 56
+          },
+          {
+            "x": 25,
+            "z": 57
+          }
+        ]
+      }
+    },
+    {
       "type": "talk",
       "npc": "lumi",
       "text": "Return to the giver"

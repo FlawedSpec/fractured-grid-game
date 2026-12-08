@@ -131,7 +131,7 @@ export function createQuests({
     if (!current) return;
     const obj = objective();
     if (!obj) return;
-    if (obj.type === "goto") {
+    if (obj.type === "goto" || obj.type === "stealth" || obj.type === "escape") {
       const g = new THREE.Group();
       g.position.set(obj.x, heightAt(obj.x,obj.z), obj.z);
       const beam = new THREE.Mesh(beamGeo, glowMat("#b84cff", 0.28));
@@ -192,7 +192,7 @@ export function createQuests({
   }
   function describe(obj, index) {
     let text = obj.text || obj.type;
-    if (obj.type === "collect" || obj.type === "defeat") {
+    if (obj.type === "collect" || obj.type === "defeat" || obj.type === "defend") {
       const have = index === current.step ? current.progress : index < current.step ? obj.count : 0;
       text += ` (${Math.min(have, obj.count)}/${obj.count})`;
     }
@@ -242,7 +242,7 @@ export function createQuests({
     tracker.appendChild(title);
     def.objectives.forEach((obj, i) => {
       const row = el("div", "t-obj " + (i < current.step ? "done" : i === current.step ? "now" : ""), "<i></i><span></span>");
-      row.children[1].textContent = describe(obj, i) + (i === current.step && current.distance != null ? ` · ${current.distance} m` : "");
+      row.children[1].textContent = describe(obj, i) + (i===current.step && obj.type==="stealth" ? " · UNDETECTED" : "") + (i === current.step && current.distance != null ? ` · ${current.distance} m` : "") + (i===current.step && current.remaining>0 ? ` · ${Math.ceil(current.remaining)}s` : "");
       if (i <= current.step) tracker.appendChild(row);
     });
     tracker.append(log); placeTracker();
@@ -271,15 +271,16 @@ export function createQuests({
   function reconcileEnemies(){
     if(!active)return;
     const main=accepted.get("cracked_signal");
-    const desired=main?.def.objectives[main.step]?.type==="defeat"?(current===main?main:null):current?.def.objectives[current.step]?.type==="defeat"?current:null;
+    const isCombat=o=>o&&(o.type==="defeat"||o.type==="defend"||(o.type==="stealth"&&o.enemy));
+    const desired=isCombat(main?.def.objectives[main.step])?(current===main?main:null):isCombat(current?.def.objectives[current.step])?current:null;
     if(enemyOwner===desired)return;
     if(enemyOwner)onEvent({type:"clearQuestEnemies"});enemyOwner=desired;
-    if(desired){const o=desired.def.objectives[desired.step], sp=o.spawn;if(sp)onEvent({type:"spawnEnemies",quest:desired.def.id,enemy:o.enemy,count:Math.max(0,o.count-desired.progress),points:sp.points,at:{x:sp.x,z:sp.z,radius:sp.radius??3}});}
+    if(desired){const o=desired.def.objectives[desired.step], sp=o.spawn;if(sp)onEvent({type:"spawnEnemies",quest:desired.def.id,enemy:o.enemy,count:Math.max(0,(o.count||sp.count||2)-desired.progress),points:sp.points||sp,at:{x:sp.x??sp[0]?.x,z:sp.z??sp[0]?.z,radius:sp.radius??3}});}
   }
   function beginStep(silent) {
     const obj = objective();
     if (!obj) return;
-    current.distance = null;
+    current.distance = null; current.elapsed = 0; current.timerDone = false; current.remaining = obj.duration || obj.time || obj.limit || 0; if(obj.type==="escape"||obj.type==="defend"){current.remaining *= diffFactor();}
     if (obj.type === "collect") {
       current.collectLeft = obj.spawn.map((p, i) => ({ ...p, i })).filter((p) => !current.collected.includes(p.i));
     } else if(obj.type!=="defeat") current.collected = [];
@@ -294,6 +295,7 @@ export function createQuests({
   }
   function advance() {
     const q = current;
+    if (objective()) onEvent({ type: "objectiveComplete", id: q.def.id, step: q.step, objective: objective() }); /* Session 22 fix: checkpoint on completed goto */
     q.step++;
     q.progress = 0;
     q.collected = [];
@@ -321,6 +323,24 @@ export function createQuests({
     if (current.progress >= obj.count) { toast("Objective complete", obj.text || obj.type); advance(); } else { renderTracker(); writeSave(); }
   }
 
+  /* Session 22 fix: defend / escape countdowns were initialised but never ticked. Defend succeeds when the timer runs out; escape fails (retry) when it does. */
+  function diffFactor(){const d=window.__combat?.getState?.().difficulty||"Normal";return d==="Story"?1.25:d==="Hard"?0.82:1;}
+  function tickTimers(dt){
+    if(!current || current.paused)return;
+    const obj=objective(); if(!obj || !(obj.type==="defend"||obj.type==="escape"))return;
+    if(!(current.remaining>0)){ if(current.timerDone)return; current.remaining=(obj.duration||obj.time||obj.limit||0)*diffFactor(); if(!(current.remaining>0))return; }
+    current.remaining-=dt;
+    if(current.remaining<=0){current.remaining=0;current.timerDone=true;if(obj.type==="defend"){toast("Objective complete",obj.text||obj.type);advance();}else retryObjective("time");}
+  }
+  function retryObjective(reason="retry") {
+    if(!current)return;
+    const obj=objective(); current.progress=0; current.collected=[]; current.elapsed=0; current.timerDone=false; current.remaining=obj?.duration||obj?.time||obj?.limit||0; if(obj?.type==="escape"||obj?.type==="defend"){current.remaining*=diffFactor();}
+    onEvent({type:"clearQuestEnemies"});
+    enemyOwner=null;
+    if(obj?.type==="stealth"||obj?.type==="escape"||obj?.type==="goto") onEvent({type:"objectiveRetry",objective:obj,reason});
+    toast("Retry",reason==="spotted"?"Spotted — return to the approach and try again":"Objective reset. Try again.",false,2600);
+    buildMarkers(); renderTracker(); writeSave(); reconcileEnemies();
+  }
   function notify(event) {
     if (!event || disposed) return;
     if (event.type === "questStart") { start(event.id ?? event.quest); return; }
@@ -333,10 +353,14 @@ export function createQuests({
         else onEvent({type:"objectiveChanged",id:q.def.id,step:q.step,objective:q.def.objectives[q.step]});
       }writeSave();renderTracker();return;
     }
-    if(!current)return;const obj=objective();if(!obj||event.type!==obj.type)return;
+    if(!current)return;const obj=objective();if(!obj)return;
+    if(event.type==="objectiveFailed" && (obj.type==="defend"||obj.type==="defeat"||obj.type==="stealth"||obj.type==="escape"||obj.type==="goto")){retryObjective(event.reason||"attempt failed");return;}
+    if(event.type==="spotted" && obj.type==="stealth"){retryObjective("spotted");return;}
+    if(obj.type==="defend" && event.type==="defeat" && event.quest===current.def.id && obj.enemy===event.enemy && event.id!=null && !current.collected.includes(event.id)){current.collected.push(event.id);current.progress++;renderTracker();writeSave();return;}
+    if(event.type!==obj.type && !(["stealth","escape"].includes(obj.type)&&event.type==="goto"))return;
     if(obj.type==="defeat" && enemyOwner===current && event.quest===current.def.id && obj.enemy===event.enemy && event.id!=null && !current.collected.includes(event.id)){current.collected.push(event.id);progressBy();}
     else if(obj.type==="collect" && obj.item===event.item && event.quest===current.def.id && event.id!=null && !current.collected.includes(event.id)){current.collected.push(event.id);progressBy();}
-    else if(obj.type==="goto"||obj.type==="interact")advance();
+    else if(obj.type==="goto"||obj.type==="stealth"||obj.type==="escape"||obj.type==="interact")advance();
   }
 
   /* ---------- interaction (talk) ---------- */
@@ -360,7 +384,7 @@ export function createQuests({
   const onKey = (event) => {
     if (!active) return;
     if (event.target?.matches?.("input, textarea, select, [contenteditable='true']")) return;
-    if(event.key.toLowerCase()==="j"&&!event.repeat){journal.hidden?openJournal():closeJournal();}
+    if(event.key.toLowerCase()==="l"&&!event.repeat){journal.hidden?openJournal():closeJournal();}
     if(event.key==="Escape")closeJournal();
     if (talkMode!=="external" && event.key.toLowerCase() === "f" && !event.repeat) interact();
   };
@@ -376,6 +400,7 @@ export function createQuests({
   function update(dt, playerPos) {
     if (!active || disposed) return;
     reconcileEnemies();
+    if(!document.body.classList.contains("story-busy"))tickTimers(dt); /* Session 22 fix: J is also Strike, so an open journal must not freeze defend/escape timers */
     if(!journal.hidden || document.body.classList.contains("story-busy"))return;
     const t = now() / 1000;
     for (const m of markerGroup.children) {
@@ -387,7 +412,7 @@ export function createQuests({
     if (!current || !playerPos) { if (nearNpc) updatePrompt(null); return; }
     const obj = objective();
     let target = null;
-    if (obj.type === "goto") {
+    if (obj.type === "goto" || obj.type === "stealth" || obj.type === "escape") {
       target = obj;
       if ((!obj.room||window.__world?.room===obj.room) && Math.hypot(playerPos.x - obj.x, playerPos.z - obj.z) < (obj.r ?? 1.6) && Math.abs(playerPos.y-heightAt(obj.x,obj.z))<1.5) { notify({ type: "goto" }); return; }
     } else if (obj.type === "collect") {
@@ -413,7 +438,7 @@ export function createQuests({
     if (hudTimer <= 0) {
       hudTimer = 0.25;
       const dist = target ? Math.round(Math.hypot(playerPos.x - target.x, playerPos.z - target.z)) : null;
-      if (dist !== current.distance) { current.distance = dist; renderTracker(); }
+      if (dist !== current.distance || ["defend","escape"].includes(obj.type)) { current.distance = dist; renderTracker(); }
     }
   }
 
@@ -442,5 +467,5 @@ export function createQuests({
 
   for(const d of [...defs.values()])register(d);
   return {register,load,start,accept,track:trackQuest,update,notify,setActive,reset,dispose,openJournal,closeJournal,
-    getState:()=>({active:current?{id:current.def.id,step:current.step,progress:current.progress}:null,done:[...save.done],accepted:Object.fromEntries([...accepted].map(([id,q])=>[id,{step:q.step,progress:q.progress,collected:[...q.collected],objective:q.def.objectives[q.step]}])),available:available()})};
+    getState:()=>({active:current?{id:current.def.id,step:current.step,progress:current.progress,remaining:current.remaining??null}:null,done:[...save.done],accepted:Object.fromEntries([...accepted].map(([id,q])=>[id,{step:q.step,progress:q.progress,collected:[...q.collected],objective:q.def.objectives[q.step]}])),available:available()})};
 }

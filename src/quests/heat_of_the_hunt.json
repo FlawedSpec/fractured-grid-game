@@ -35,19 +35,35 @@
     },
     {
       "type": "defeat",
-      "enemy": "glitch_drone",
+      "enemy": "dominion_guard",
       "count": 2,
       "text": "Defeat Dominion guards",
       "spawn": {
-        "x": 59,
+        "x": 60,
         "z": 1,
         "points": [
           {
-            "x": 59,
+            "x": 58,
             "z": 1
           },
           {
             "x": 62,
+            "z": 2
+          }
+        ]
+      }
+    },
+    {
+      "type": "defeat",
+      "enemy": "dominion_enforcer",
+      "count": 1,
+      "text": "Disable the Dominion Enforcer",
+      "spawn": {
+        "x": 60,
+        "z": 2,
+        "points": [
+          {
+            "x": 60,
             "z": 2
           }
         ]

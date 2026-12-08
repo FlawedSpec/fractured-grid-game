@@ -34,6 +34,27 @@
       "text": "Escort the resident toward the exit"
     },
     {
+      "type": "defend",
+      "enemy": "erasure_scout",
+      "count": 2,
+      "duration": 12,
+      "text": "Protect the willing synthetic at the Shelter exit",
+      "spawn": {
+        "x": 10,
+        "z": 32,
+        "points": [
+          {
+            "x": 9,
+            "z": 32
+          },
+          {
+            "x": 14,
+            "z": 32
+          }
+        ]
+      }
+    },
+    {
       "type": "talk",
       "npc": "lumi",
       "text": "Return to the giver"

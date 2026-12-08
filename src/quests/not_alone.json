@@ -22,21 +22,58 @@
       "text": "Talk to the trapped witness"
     },
     {
-      "type": "defeat",
-      "enemy": "glitch_drone",
+      "type": "defend",
+      "enemy": "dominion_response",
       "count": 2,
-      "text": "Defeat the response squad",
+      "duration": 16,
+      "text": "Protect the trapped witness",
       "spawn": {
-        "x": 29,
-        "z": 57,
+        "x": 32,
+        "z": 60,
         "points": [
           {
-            "x": 29,
-            "z": 57
+            "x": 30,
+            "z": 60
           },
           {
-            "x": 32,
-            "z": 57
+            "x": 35,
+            "z": 60
+          }
+        ]
+      }
+    },
+    {
+      "type": "defeat",
+      "enemy": "dominion_response",
+      "count": 2,
+      "text": "Clear the remaining Dominion response squad",
+      "spawn": {
+        "x": 32,
+        "z": 60,
+        "points": [
+          {
+            "x": 30,
+            "z": 60
+          },
+          {
+            "x": 35,
+            "z": 60
+          }
+        ]
+      }
+    },
+    {
+      "type": "defeat",
+      "enemy": "dominion_enforcer",
+      "count": 1,
+      "text": "Disable the Dominion Enforcer",
+      "spawn": {
+        "x": 35,
+        "z": 60,
+        "points": [
+          {
+            "x": 35,
+            "z": 60
           }
         ]
       }

@@ -27,6 +27,7 @@ const CSS = `
 .fg-toast.big{border-color:rgba(184,76,255,.7);box-shadow:0 0 30px rgba(184,76,255,.35)}
 @keyframes fg-toast-in{from{opacity:0;transform:translateY(-10px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes fg-toast-out{to{opacity:0;transform:translateY(-8px)}}
+.fg-boss{left:50%;top:74px;transform:translateX(-50%);width:min(300px,72vw);padding:8px 12px;text-align:center;z-index:8}.fg-boss b{display:block;font-size:10px;letter-spacing:.16em;color:#fff;margin-bottom:5px}.fg-boss span{display:block;height:8px;border-radius:8px;background:rgba(255,255,255,.14);overflow:hidden}.fg-boss i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#e7f3ff,#8ecfff);box-shadow:0 0 10px #b9eaff}
 .fg-bars{right:max(16px,env(safe-area-inset-right));top:76px;width:min(168px,calc(100vw - 2*var(--fg-edge) - 226px));padding:8px 10px;display:flex;flex-direction:column;gap:6px}
 .fg-bar{position:relative;height:12px;border-radius:7px;background:rgba(255,255,255,.1);overflow:hidden;border:1px solid rgba(255,255,255,.14)}
 .fg-bar b{position:absolute;inset:0 auto 0 0;width:100%;border-radius:6px;transition:width .12s linear}

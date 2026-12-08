@@ -39,13 +39,34 @@
     },
     {
       "type": "defeat",
-      "enemy": "glitch_drone",
+      "enemy": "dominion_patrol",
       "count": 2,
       "text": "Defeat the false-trail scouts",
       "spawn": {
         "x": 28,
         "z": -12,
-        "radius": 3
+        "points": [
+          {
+            "x": 27,
+            "z": -11
+          },
+          {
+            "x": 30,
+            "z": -13
+          }
+        ]
+      }
+    },
+    {
+      "type": "escape",
+      "x": 34,
+      "z": -20,
+      "r": 2.2,
+      "time": 22,
+      "text": "Escape the false-trail ambush",
+      "start": {
+        "x": 28,
+        "z": -12
       }
     },
     {

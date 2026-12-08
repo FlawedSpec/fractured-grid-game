@@ -30,21 +30,26 @@
       "text": "Carry the copy outside"
     },
     {
-      "type": "defeat",
-      "enemy": "glitch_drone",
-      "count": 2,
+      "type": "defend",
+      "enemy": "erasure_drone",
+      "count": 3,
+      "duration": 17,
       "text": "Defend the copy from the erasure swarm",
       "spawn": {
         "x": 28,
         "z": 53,
         "points": [
           {
-            "x": 28,
+            "x": 27,
             "z": 53
           },
           {
-            "x": 32,
-            "z": 53
+            "x": 31,
+            "z": 54
+          },
+          {
+            "x": 29,
+            "z": 56
           }
         ]
       }

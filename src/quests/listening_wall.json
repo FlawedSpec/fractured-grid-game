@@ -10,6 +10,37 @@
   "npcs": {},
   "objectives": [
     {
+      "type": "stealth",
+      "x": 60,
+      "z": -6.2,
+      "r": 1.6,
+      "text": "Slip past the Relay patrol",
+      "start": {
+        "x": 57,
+        "z": -5
+      },
+      "enemy": "glitch_drone",
+      "count": 1,
+      "spawn": {
+        "x": 56,
+        "z": -6,
+        "points": [
+          {
+            "x": 56,
+            "z": -6
+          },
+          {
+            "x": 54.5,
+            "z": -4.5
+          },
+          {
+            "x": 57.5,
+            "z": -4.5
+          }
+        ]
+      }
+    },
+    {
       "type": "goto",
       "x": 60,
       "z": -10.4,

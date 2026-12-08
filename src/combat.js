@@ -10,10 +10,17 @@ import { injectStyles, el, isTouchDevice, getActionCluster, makeButton, ICONS } 
 /* ---------------- data ---------------- */
 export const ENEMIES = {
   glitch_drone: {
-    name: "Glitch Drone", hp: 40, speed: 2.7, aggro: 13, attackRange: 1.9, windup: 0.6, strikeSpeed: 9, strikeDur: 0.26,
-    recover: 0.9, damage: 12, hitRadius: 1.05, radius: 0.45, hover: 1.15,
-    colors: { body: "#2a1740", accent: "#ef50cf", eye: "#ff3f8e" }
-  }
+    name: "Survey Drone", hp: 40, speed: 2.7, aggro: 13, vision: 15, cone: 1.05, suspicion: 1.5, attackRange: 1.9, windup: 0.6, strikeSpeed: 9, strikeDur: 0.26,
+    recover: 0.9, damage: 12, hitRadius: 1.05, radius: 0.45, hover: 1.15, patrolSpeed: 1.15,
+    colors: { body: "#171522", accent: "#c8d6e8", eye: "#f4fbff" }
+  },
+  dominion_guard: { name:"Dominion Guard", hp:78, speed:2.15, aggro:15, vision:16, cone:1.15, suspicion:1.25, attackRange:2, windup:0.72, strikeSpeed:8, strikeDur:0.3, recover:1.0, damage:15, hitRadius:1.15, radius:0.55, hover:1.0, patrolSpeed:0.85, humanoid:true, colors:{body:"#171522",accent:"#c9d3e4",eye:"#ffffff"} },
+  dominion_patrol: { name:"Dominion Patrol", hp:68, speed:2.35, aggro:15, vision:16, cone:1.1, suspicion:1.25, attackRange:2, windup:0.68, strikeSpeed:8.5, strikeDur:0.3, recover:0.95, damage:14, hitRadius:1.1, radius:0.55, hover:1.0, patrolSpeed:1.0, humanoid:true, colors:{body:"#171522",accent:"#c9d3e4",eye:"#ffffff"} },
+  dominion_response: { name:"Dominion Response", hp:82, speed:2.5, aggro:16, vision:17, cone:1.2, suspicion:1.1, attackRange:2, windup:0.65, strikeSpeed:9, strikeDur:0.3, recover:0.9, damage:16, hitRadius:1.1, radius:0.58, hover:1.0, patrolSpeed:1.0, humanoid:true, colors:{body:"#171522",accent:"#dce5f5",eye:"#ffffff"} },
+  dominion_enforcer: { name:"Dominion Enforcer", hp:190, speed:1.55, aggro:18, vision:18, cone:1.3, suspicion:0.9, attackRange:2.7, windup:1.25, strikeSpeed:6, strikeDur:0.38, recover:1.25, damage:26, hitRadius:1.55, radius:0.8, hover:1.05, patrolSpeed:0.55, heavy:true, humanoid:true, colors:{body:"#0d1019",accent:"#d9e3f3",eye:"#ffffff"} },
+  erasure_drone: { name:"Erasure Drone", hp:52, speed:2.9, aggro:15, vision:15, cone:1.0, suspicion:1.15, attackRange:1.8, windup:0.58, strikeSpeed:9.5, strikeDur:0.25, recover:0.85, damage:13, hitRadius:1.0, radius:0.48, hover:1.15, patrolSpeed:1.2, colors:{body:"#f1f4fa",accent:"#a9dfff",eye:"#ffffff"} },
+  the_redactor: { name:"The Redactor", hp:360, speed:1.45, aggro:22, vision:22, cone:1.5, suspicion:0.6, attackRange:2.8, windup:1.1, strikeSpeed:7, strikeDur:0.34, recover:1.0, damage:22, hitRadius:1.5, radius:0.85, hover:1.65, patrolSpeed:0.4, heavy:true, boss:true, humanoid:true, colors:{body:"#f7f8ff",accent:"#d8e8ff",eye:"#ffffff"} },
+  erasure_scout: { name:"Erasure Scout", hp:38, speed:3.5, aggro:16, vision:17, cone:0.95, suspicion:0.85, attackRange:1.7, windup:0.5, strikeSpeed:10, strikeDur:0.22, recover:0.8, damage:11, hitRadius:0.95, radius:0.42, hover:1.12, patrolSpeed:1.5, colors:{body:"#ffffff",accent:"#b9eaff",eye:"#ffffff"} }
 };
 export function registerEnemy(id, def) { ENEMIES[id] = def; }
 
@@ -108,11 +115,12 @@ export const POWER_KINDS = {
 /* ---------------- module ---------------- */
 export function createCombat({
   scene, THREE, camera, player, ui = {}, onEvent = () => {}, character = "echo7", collides = () => false,
-  setFacing = null, toonGradient = null, bounds = 14.1, canvas = null, respawn = { x: 2.6, z: 3.1 }, animator = () => null
+  setFacing = null, toonGradient = null, bounds = 68, canvas = null, respawn = { x: 2.6, z: 3.1 }, animator = () => null, roomOf = null
 }) {
   injectStyles();
   const touch = isTouchDevice();
-  let active = false, disposed = false, time = 0;
+  let active = false, disposed = false, time = 0, difficulty = ["Story","Normal","Hard"].includes(localStorage.getItem("fractured-grid-difficulty")) ? localStorage.getItem("fractured-grid-difficulty") : "Normal";
+  let checkpoint = { x: respawn?.x ?? 2.6, z: respawn?.z ?? 3.1, room: null };
   let powerDef = POWERS[character] || POWERS.echo7;
   let COMBO = powerDef.combo || DEFAULT_COMBO;
   const animFx = () => { try { return animator()?.fx || null; } catch { return null; } };
@@ -135,7 +143,8 @@ export function createCombat({
     disc: own(new THREE.CircleGeometry(1, 32)),
     ring: own(new THREE.RingGeometry(0.9, 1, 48)),
     bar: own(new THREE.PlaneGeometry(1, 1)),
-    orb: own(new THREE.SphereGeometry(0.11, 16, 12))
+    orb: own(new THREE.SphereGeometry(0.11, 16, 12)),
+    guardTorso: own(new THREE.CylinderGeometry(0.25,0.34,0.9,8)), guardHead: own(new THREE.OctahedronGeometry(0.23,0)), guardLimb: own(new THREE.CylinderGeometry(0.09,0.12,0.62,6))
   };
   const arcGeos = new Map();
   const arcGeo = (arc) => {
@@ -173,6 +182,7 @@ export function createCombat({
   const btnDodge = makeButton(cluster, { cls: "dodge", label: "Dodge", icon: "dodge", onPress: () => dodge() });
   const btnSpecial = makeButton(cluster, { cls: "special", label: powerDef.label || "Power", icon: powerDef.icon || "shield", onPress: () => special() });
   const dmgLayer = [];
+  const bossHud=el("div","fg-hud fg-panel fg-boss","<b></b><span><i></i></span>"); bossHud.hidden=true; document.body.appendChild(bossHud);
 
   /* ---- state ---- */
   const P = {
@@ -201,7 +211,7 @@ export function createCombat({
     facing: () => facingVec().clone(),
     move: (dx, dz) => pushPlayer(dx, dz),
     decoy: (x, z, life) => { P.decoy = { x, z, t: life }; },
-    stunNear: (pos, radius, secs) => { for (const e of enemies) if (e.state !== "dying" && Math.hypot(e.x - pos.x, e.z - pos.z) < radius) { e.stun = Math.max(e.stun, secs); e.state = "stunned"; e.attacking = false; } }
+    stunNear: (pos, radius, secs) => { for (const e of enemies) if (e.state !== "dying" && Math.hypot(e.x - pos.x, e.z - pos.z) < radius) { e.stun = Math.max(e.stun, secs); e.state = "stunned"; if(e.attacking){e.attacking=false;attackers=Math.max(0,attackers-1);} } }
   };
 
   function addFx(obj, life, update) {
@@ -211,7 +221,7 @@ export function createCombat({
     return f;
   }
   function spark(pos, color, n = 6, speed = 3) {
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < Math.min(n, touch ? 4 : 6); i++) {
       const m = new THREE.Mesh(G.spark, sparkMat(color));
       m.position.set(pos.x, (pos.y || 1) + 0.0, pos.z);
       const a = Math.random() * Math.PI * 2, up = Math.random() * 0.8 + 0.2;
@@ -273,7 +283,17 @@ export function createCombat({
     const shadow = new THREE.Mesh(G.disc, new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.35, depthWrite: false }));
     shadow.rotation.x = -Math.PI / 2;
     const body3d = new THREE.Group();
-    body3d.add(core, coreHull, eye, bladeL, bladeR, hullL, hullR, halo);
+    if(def.humanoid){
+      const torso=new THREE.Mesh(G.guardTorso,body); torso.position.y=0.05;
+      const head=new THREE.Mesh(G.guardHead,accent); head.position.y=0.68; head.scale.set(0.9,1.05,0.8);
+      const visor=new THREE.Mesh(G.blade,eyeMat); visor.scale.set(0.65,1.1,0.5); visor.position.set(0,0.68,0.19);
+      const armL=new THREE.Mesh(G.guardLimb,body); armL.position.set(-0.34,0.03,0); armL.rotation.z=-0.18;
+      const armR=new THREE.Mesh(G.guardLimb,body); armR.position.set(0.34,0.03,0); armR.rotation.z=0.18;
+      const legL=new THREE.Mesh(G.guardLimb,body); legL.position.set(-0.16,-0.62,0);
+      const legR=new THREE.Mesh(G.guardLimb,body); legR.position.set(0.16,-0.62,0);
+      body3d.add(torso,head,armL,armR,legL,legR); if(!def.boss)body3d.add(visor);
+      if(def.boss){body3d.scale.set(1.45,1.65,1.35);head.scale.set(1.05,1.35,.95);} else if(def.heavy)body3d.scale.set(1.25,1.3,1.2);
+    } else body3d.add(core, coreHull, eye, bladeL, bladeR, hullL, hullR, halo);
     g.add(body3d);
     // health bar
     const hb = new THREE.Group();
@@ -286,15 +306,27 @@ export function createCombat({
     hb.position.y = 1.05;
     hb.visible = false;
     g.add(hb);
-    return { g, body3d, mats: { body, accent, eyeMat, haloMat }, parts: { bladeL, bladeR, halo, eye, core }, shadow, hb, hbFill };
+    const alert = new THREE.Mesh(G.halo, glow("#f4c542", 0.9));
+    alert.rotation.x = Math.PI / 2; alert.position.y = def.hover + 0.75; alert.scale.setScalar(0.38); g.add(alert);
+    /* Session 22: visible patrol vision cone on the ground (half-angle = def.cone, length = def.vision). */
+    const half = def.cone || 1.05, vlen = def.vision || def.aggro || 12;
+    const coneMesh = new THREE.Mesh(own(new THREE.CircleGeometry(vlen, 28, Math.PI / 2 - half, half * 2)), new THREE.MeshBasicMaterial({ color:"#f4c542", transparent:true, opacity:0.2, depthWrite:false, side:THREE.DoubleSide }));
+    coneMesh.rotation.x = -Math.PI / 2; coneMesh.position.y = 0.04 - def.hover; coneMesh.renderOrder = 2;
+    g.add(coneMesh);
+    return { g, body3d, mats: { body, accent, eyeMat, haloMat }, parts: { bladeL, bladeR, halo, eye, core }, shadow, hb, hbFill, alert, cone: coneMesh };
   }
-  function spawn(enemyId, pos) {
+  function spawn(enemyId, pos, options = {}) {
     const def = ENEMIES[enemyId];
-    if (!def) return null;
+    const cap = options.quest ? (touch ? 6 : 8) : (touch ? 4 : 6);
+    if (!def || enemies.filter(e=>e.state!=="dying").length >= cap) return null;
     const m = buildDrone(def);
+    const suppliedPath=options.points || options.path || [];
+    const patrolPath=suppliedPath.length ? suppliedPath.map(p=>({x:p.x,z:p.z})) : [
+      {x:pos.x-1.3,z:pos.z-0.8},{x:pos.x+1.2,z:pos.z-0.8},{x:pos.x+1.2,z:pos.z+0.9},{x:pos.x-1.3,z:pos.z+0.9}
+    ];
     const e = {
-      id: idCounter++, type: enemyId, def, hp: def.hp, x: pos.x, z: pos.z, kx: 0, kz: 0, state: "idle", t: 0, flash: 0, stun: 0,
-      hit: false, dir: new THREE.Vector3(), phase: Math.random() * 6, glitch: 0, glitchT: 0.5 + Math.random(), m, deathT: 0, attacking: false, spawnT: 0
+      id: idCounter++, type: enemyId, def, hp: def.hp * (difficulty==="Hard"?1.22:difficulty==="Story"?0.82:1), maxHp:def.hp * (difficulty==="Hard"?1.22:difficulty==="Story"?0.82:1), x: pos.x, z: pos.z, kx: 0, kz: 0, state: "idle", t: 0, flash: 0, stun: 0,
+      hit: false, dir: new THREE.Vector3(), patrol: patrolPath, patrolIndex: 0, alert: 0, spotted: false, searchT: 0, quest: !!options.quest, ambient: !!options.ambient, phase: Math.random() * 6, glitch: 0, glitchT: 0.5 + Math.random(), m, deathT: 0, attacking: false, spawnT: 0
     };
     m.g.position.set(e.x, 0, e.z);
     m.shadow.position.set(e.x, 0.03, e.z);
@@ -305,30 +337,38 @@ export function createCombat({
     return e;
   }
   function spawnDrones(n, { x = 0, z = -6, radius = 3 } = {}) {
-    for (let i = 0; i < n; i++) {
+    const remaining=Math.max(0,(touch?4:6)-enemies.filter(e=>e.state!=="dying").length);
+    for (let i = 0; i < Math.min(n,remaining); i++) {
       const a = (i / n) * Math.PI * 2 + Math.random() * 0.6;
       let px = x + Math.cos(a) * radius, pz = z + Math.sin(a) * radius;
       for (let tries = 0; tries < 8 && collides(px, pz); tries++) { px = x + Math.cos(a + tries) * (radius + tries * 0.5); pz = z + Math.sin(a + tries) * (radius + tries * 0.5); }
-      spawn("glitch_drone", { x: THREE.MathUtils.clamp(px, -bounds, bounds), z: THREE.MathUtils.clamp(pz, -bounds, bounds) });
+      spawn("glitch_drone", { x: px, z: pz }, { quest: true });
     }
   }
   function onQuestEvent(ev) {
     if (ev?.type === "spawnEnemies") {
       if (ev.enemy === "glitch_drone" || ENEMIES[ev.enemy]) {
         const at = ev.at || {};
-        if (ev.enemy === "glitch_drone") spawnDrones(ev.count, at); else for (let i = 0; i < ev.count; i++) spawn(ev.enemy, { x: at.x + i, z: at.z });
+        if (ev.enemy === "glitch_drone") spawnDrones(ev.count, at); else for (let i = 0; i < ev.count; i++) spawn(ev.enemy, ev.points?.[i] || { x: at.x + i, z: at.z }, { points: ev.points || ev.path, quest: true });
       }
     }
   }
   function hurtEnemy(e, dmg, from, knock = 4, stun = 0) {
     if (e.state === "dying") return;
     e.hp -= dmg;
+    if(e.def.boss && e.hp <= e.maxHp*0.52 && !e.phaseTwo){
+      e.phaseTwo=true; e.hp=Math.max(e.hp,e.maxHp*0.48); e.phaseSpeed=1.22; e.phaseDamage=1.12;
+      onEvent({type:"bossPhase",boss:e.type,phase:2});
+      spawn("erasure_drone",{x:e.x-2,z:e.z+1},{quest:true,points:[{x:e.x-2,z:e.z+1},{x:e.x-3,z:e.z+3}]});
+      spawn("erasure_scout",{x:e.x+2,z:e.z+1},{quest:true,points:[{x:e.x+2,z:e.z+1},{x:e.x+3,z:e.z+3}]});
+    }
     e.flash = 0.14;
     e.m.hb.visible = true;
     const dx = e.x - from.x, dz = e.z - from.z, d = Math.hypot(dx, dz) || 1;
     e.kx += (dx / d) * knock;
     e.kz += (dz / d) * knock;
-    if (stun > 0) { e.stun = Math.max(e.stun, stun); e.state = "stunned"; e.attacking = false; }
+    if (e.def.heavy && dmg >= 20) { e.stun = Math.max(e.stun, 1.15); e.state = "stunned"; if(e.attacking){e.attacking=false;attackers=Math.max(0,attackers-1);} }
+    if (stun > 0) { e.stun = Math.max(e.stun, stun); e.state = "stunned"; if(e.attacking){e.attacking=false;attackers=Math.max(0,attackers-1);} }
     else if (e.state === "windup" || e.state === "strike") { e.state = "recover"; e.t = 0.5; e.attacking = false; }
     floatText(tmp.set(e.x, e.def.hover + 0.4, e.z), String(Math.round(dmg)));
     spark({ x: e.x, y: e.def.hover, z: e.z }, "#ffffff", 5, 3.5);
@@ -336,8 +376,9 @@ export function createCombat({
     if (e.hp <= 0) kill(e);
   }
   function kill(e) {
-    e.state = "dying"; e.deathT = 0; e.attacking = false;
-    for (let i = 0; i < 10; i++) {
+    e.state = "dying"; e.deathT = 0; if(e.attacking)attackers=Math.max(0,attackers-1); e.attacking = false;
+    if(e.def.boss){ onEvent({type:"bossWithdraw",boss:e.type}); spark({x:e.x,y:e.def.hover,z:e.z},"#eaf5ff",18,4.5); }
+    else for (let i = 0; i < 10; i++) {
       const m = new THREE.Mesh(G.shard, sparkMat(i % 2 ? e.def.colors.accent : e.def.colors.eye));
       m.position.set(e.x, e.def.hover, e.z);
       const a = Math.random() * Math.PI * 2;
@@ -350,19 +391,31 @@ export function createCombat({
     onEvent({ type: "defeat", enemy: e.type, id: e.id });
   }
   function disposeEnemy(e) {
-    root.remove(e.m.g, e.m.shadow);
-    for (const m of Object.values(e.m.mats)) m.dispose();
+    root.remove(e.m.g, e.m.shadow); if(e.def.boss)bossHud.hidden=true;
+    for (const m of Object.values(e.m.mats)) m.dispose(); e.m.alert.material.dispose(); e.m.cone?.material.dispose();
     e.m.shadow.material.dispose();
     e.m.hb.children.forEach((c) => c.material.dispose());
     const i = enemies.indexOf(e);
     if (i >= 0) enemies.splice(i, 1);
   }
-  function clearEnemies() { for (const e of [...enemies]) disposeEnemy(e); attackers = 0; }
+  function clearEnemies() { for (const e of [...enemies]) disposeEnemy(e); attackers = 0; bossHud.hidden=true; }
+  function clearAmbient() { for(const e of [...enemies])if(e.ambient){if(e.attacking)attackers=Math.max(0,attackers-1);disposeEnemy(e);} }
 
+  function clampBounds(x, z) { const r = Math.hypot(x, z); return r > bounds ? [x * bounds / r, z * bounds / r] : [x, z]; }
   function moveEntity(e, dx, dz, radiusScale = 1) {
-    const nx = THREE.MathUtils.clamp(e.x + dx, -bounds, bounds), nz = THREE.MathUtils.clamp(e.z + dz, -bounds, bounds);
+    const [nx, nz] = clampBounds(e.x + dx, e.z + dz);
+    const x0 = e.x, z0 = e.z;
     if (!collides(nx, e.z)) e.x = nx;
     if (!collides(e.x, nz)) e.z = nz;
+    /* Session 22 fix: if the straight step is fully blocked, steer around the obstacle (try angled headings, prefer the one closest to the goal). */
+    if (e.x === x0 && e.z === z0 && (dx || dz)) {
+      const len = Math.hypot(dx, dz), base = Math.atan2(dz, dx);
+      for (const off of [0.6, -0.6, 1.1, -1.1, 1.5, -1.5]) {
+        const a = base + off, sx = x0 + Math.cos(a) * len, sz = z0 + Math.sin(a) * len;
+        const [cx, cz] = clampBounds(sx, sz);
+        if (!collides(cx, cz)) { e.x = cx; e.z = cz; break; }
+      }
+    }
   }
 
   function updateEnemy(e, dt) {
@@ -376,6 +429,13 @@ export function createCombat({
     if (e.state === "dying") {
       e.deathT += dt;
       const k = e.deathT / 0.65;
+      if (e.def.boss) { /* Session 22: the Redactor withdraws (rises and dissolves) rather than dying */
+        m.body3d.visible = (Math.floor(e.deathT * 18) % 4) !== 0;
+        m.body3d.position.y = k * 4.5; m.body3d.scale.set(Math.max(0.2, 1 - k * 0.6), 1 + k * 0.3, Math.max(0.2, 1 - k * 0.6));
+        m.shadow.material.opacity = 0.35 * (1 - k);
+        if (k >= 1) disposeEnemy(e);
+        return;
+      }
       m.body3d.visible = (Math.floor(e.deathT * 30) % 3) !== 0;
       m.body3d.scale.set(1 + k * 0.4, Math.max(0.01, 1 - k), 1 + k * 0.4);
       m.body3d.position.x = (Math.random() - 0.5) * 0.14 * (1 - k);
@@ -390,31 +450,64 @@ export function createCombat({
       m.body3d.rotation.y += dt * 9;
       m.mats.accent.color.set("#48e8ec"); m.mats.accent.emissive.set("#48e8ec");
       m.mats.haloMat.color.set("#48e8ec");
-      if (e.stun <= 0) { e.state = "chase"; m.mats.accent.color.set(def.colors.accent); m.mats.accent.emissive.set(def.colors.accent); m.mats.haloMat.color.set(def.colors.accent); }
+      if (e.stun <= 0) { e.state = e.spotted ? "chase" : "patrol"; if(!e.spotted){e.alert=0;e.alertSent=false;} m.mats.accent.color.set(def.colors.accent); m.mats.accent.emissive.set(def.colors.accent); m.mats.haloMat.color.set(def.colors.accent); }
     } else if (!P.down && P.hp > 0) {
-      if (e.state === "idle" && dist < def.aggro) e.state = "chase";
+      const playerDx = player.position.x - e.x, playerDz = player.position.z - e.z;
+      const playerDist = Math.hypot(playerDx, playerDz) || 0.001;
+      const decoyActive = P.decoy && P.decoy.t > 0;
+      const seeX = decoyActive ? P.decoy.x : player.position.x;
+      const seeZ = decoyActive ? P.decoy.z : player.position.z;
+      const seeDx = seeX - e.x, seeDz = seeZ - e.z, seeDist = Math.hypot(seeDx, seeDz) || 0.001;
+      const forward = e.dir.lengthSq() > 0.01 ? e.dir : new THREE.Vector3(0,0,1);
+      const dot = (forward.x * seeDx + forward.z * seeDz) / seeDist;
+      let blocked = false;
+      for (let k=1;k<5;k++) { const f=k/5; if(collides(e.x+seeDx*f,e.z+seeDz*f)){blocked=true;break;} }
+      const cone = (def.cone || 1.05) * (difficulty==="Hard" ? 0.9 : difficulty==="Story" ? 1.12 : 1);
+      const visible = !e.stun && !blocked && seeDist < (def.vision || def.aggro) && dot > Math.cos(cone);
+      if (visible) {
+        e.alert = Math.min(1, e.alert + dt / ((def.suspicion || 1.5) * (difficulty==="Hard"?0.82:difficulty==="Story"?1.25:1)));
+        e.spotted = e.alert >= 1;
+        if (e.spotted && !decoyActive && !e.alertSent) { e.alertSent=true; onEvent({type:"spotted",enemy:e.type,id:e.id}); }
+      } else {
+        e.alert = Math.max(0, e.alert - dt * 0.55);
+        if (e.alert < 0.12) { e.spotted=false; e.alertSent=false; }
+      }
+      if (e.state === "idle" || e.state === "patrol") {
+        if (e.spotted) { e.state = "chase"; e.searchT = 4; }
+        else {
+          e.state = "patrol";
+          if (e.patrol.length) {
+            const pt=e.patrol[e.patrolIndex % e.patrol.length], pdx=pt.x-e.x, pdz=pt.z-e.z, pd=Math.hypot(pdx,pdz);
+            if(pd<0.65)e.patrolIndex=(e.patrolIndex+1)%e.patrol.length;
+            else { e.dir.set(pdx/(pd||1),0,pdz/(pd||1)); moveEntity(e,e.dir.x*(def.patrolSpeed||1)*dt,e.dir.z*(def.patrolSpeed||1)*dt); }
+          } else { e.dir.set(Math.sin(e.phase*.35),0,Math.cos(e.phase*.35)); }
+        }
+      }
       if (e.state === "chase") {
-        const want = attackers >= 2 ? 3.0 : def.attackRange * 0.8;
-        if (dist > want) moveEntity(e, dx * def.speed * dt, dz * def.speed * dt);
-        else if (attackers >= 2) moveEntity(e, -dz * def.speed * 0.55 * dt, dx * def.speed * 0.55 * dt); // strafe while waiting
-        if (dist < def.attackRange && attackers < 2) { e.state = "windup"; e.t = def.windup; e.attacking = true; attackers++; e.dir.set(dx, 0, dz); e.hit = false; }
+        if (!e.spotted) e.searchT -= dt; else e.searchT = 4;
+        if (e.searchT <= 0) { e.state = "patrol"; e.alert=0; e.spotted=false; }
+        else {
+          const tx=decoyActive?P.decoy.x:player.position.x, tz=decoyActive?P.decoy.z:player.position.z;
+          const vx=tx-e.x,vz=tz-e.z,vd=Math.hypot(vx,vz)||1, nx=vx/vd,nz=vz/vd;
+          const speed=def.speed*(e.phaseSpeed||1)*(difficulty==="Hard"?1.12:difficulty==="Story"?0.82:1);
+          const want = attackers >= 2 ? 3.0 : def.attackRange * 0.8;
+          if (vd > want) moveEntity(e,nx*speed*dt,nz*speed*dt);
+          else if (attackers >= 2) moveEntity(e,-nz*speed*.45*dt,nx*speed*.45*dt);
+          if (vd < (def.heavy ? Math.max(def.attackRange, 3.6) : def.attackRange) && attackers < 2) { e.state="windup"; e.t=def.windup; e.attacking=true; attackers++; e.dir.set(nx,0,nz); e.hit=false; }
+        }
       } else if (e.state === "windup") {
         e.t -= dt;
-        e.dir.set(dx, 0, dz);
-        moveEntity(e, -dx * 0.5 * dt, -dz * 0.5 * dt);
-        if (e.t <= 0) { e.state = "strike"; e.t = def.strikeDur; }
+        if(def.heavy) e.dir.set(playerDx/(playerDist||1),0,playerDz/(playerDist||1));
+        moveEntity(e,-e.dir.x*.35*dt,-e.dir.z*.35*dt);
+        if(e.t<=0){e.state="strike";e.t=def.strikeDur;}
       } else if (e.state === "strike") {
-        e.t -= dt;
-        moveEntity(e, e.dir.x * def.strikeSpeed * dt, e.dir.z * def.strikeSpeed * dt);
-        if (!e.hit && Math.hypot(player.position.x - e.x, player.position.z - e.z) < def.hitRadius && !(P.decoy && P.decoy.t > 0 && Math.hypot(P.decoy.x - e.x, P.decoy.z - e.z) < def.hitRadius)) {
-          e.hit = true;
-          playerStruck(def.damage, e);
+        e.t-=dt;
+        moveEntity(e,e.dir.x*def.strikeSpeed*dt,e.dir.z*def.strikeSpeed*dt);
+        if(!e.hit && Math.hypot(player.position.x-e.x,player.position.z-e.z)<def.hitRadius && !(decoyActive&&Math.hypot(P.decoy.x-e.x,P.decoy.z-e.z)<def.hitRadius)){
+          e.hit=true; playerStruck(def.damage*(e.phaseDamage||1),e);
         }
-        if (e.t <= 0) { e.state = "recover"; e.t = def.recover; if (e.attacking) { e.attacking = false; attackers = Math.max(0, attackers - 1); } }
-      } else if (e.state === "recover") {
-        e.t -= dt;
-        if (e.t <= 0) e.state = "chase";
-      }
+        if(e.t<=0){e.state="recover";e.t=def.recover;if(e.attacking){e.attacking=false;attackers=Math.max(0,attackers-1);}}
+      } else if(e.state==="recover") { e.t-=dt; if(e.t<=0)e.state=e.spotted?"chase":"patrol"; }
     } else if (e.state !== "idle") { e.state = "chase"; if (e.attacking) { e.attacking = false; attackers = Math.max(0, attackers - 1); } }
     if ((e.state === "recover" || e.state === "chase" || e.state === "idle" || e.state === "stunned") && e.attacking) { e.attacking = false; attackers = Math.max(0, attackers - 1); }
     // knockback
@@ -438,6 +531,12 @@ export function createCombat({
     m.shadow.scale.setScalar(0.5 * (1 - (hover - 1) * 0.3));
     if (e.state !== "stunned") m.body3d.rotation.y = Math.atan2(e.state === "strike" || e.state === "windup" ? e.dir.x : dx, e.state === "strike" || e.state === "windup" ? e.dir.z : dz);
     m.parts.halo.rotation.z += dt * 3;
+    m.alert.position.y = def.hover + 0.72 + Math.sin(e.phase*5)*0.035;
+    m.alert.material.color.set(e.alert>=1?"#ff354f":e.alert>0.02?"#f4c542":"#6d7180");
+    m.alert.material.opacity = e.alert>0.02 ? 0.35+0.65*e.alert : 0.12;
+    m.alert.scale.setScalar(0.28+0.18*e.alert);
+    if (m.cone) { const fd = e.dir.lengthSq() > 0.01 ? e.dir : null; if (fd) m.cone.rotation.z = Math.atan2(-fd.x, fd.z); m.cone.visible = e.state !== "dying";
+      m.cone.material.color.set(e.alert>=1?"#ff354f":e.alert>0.02?"#f4c542":"#9fb4d8"); m.cone.material.opacity = e.alert>=1 ? 0.42 : 0.2 + 0.18*e.alert; }
     const flap = Math.sin(e.phase * 18) * 0.25;
     m.parts.bladeL.rotation.z = 0.35 + flap; m.parts.bladeR.rotation.z = -0.35 - flap;
     // glitch jitter
@@ -457,8 +556,9 @@ export function createCombat({
       m.mats.body.emissive.set("#ffffff"); m.mats.body.emissiveIntensity = 2.2;
       m.mats.accent.emissive.set("#ffffff"); m.mats.accent.emissiveIntensity = 2.2;
     } else if (e.state !== "stunned") { m.mats.accent.emissive.set(def.colors.accent); m.mats.accent.emissiveIntensity = 1.1; }
+    if(e.def.boss){bossHud.hidden=false;bossHud.querySelector("b").textContent=e.def.name+(e.phaseTwo?" · PHASE 2":" · PHASE 1");bossHud.querySelector("i").style.width=Math.max(0,e.hp/(e.phaseTwo?e.maxHp*.52:e.maxHp)*100)+"%";}
     if (m.hb.visible) {
-      const f = Math.max(0, e.hp / def.hp);
+      const f = Math.max(0, e.hp / e.maxHp);
       m.hbFill.scale.set(0.86 * f, 0.06, 1);
       m.hbFill.position.x = -0.43 * (1 - f);
       m.hb.quaternion.copy(camera.quaternion);
@@ -478,6 +578,36 @@ export function createCombat({
     }
   }
 
+  function setDifficulty(value) {
+    if(!["Story","Normal","Hard"].includes(value)) return difficulty;
+    difficulty=value; try{localStorage.setItem("fractured-grid-difficulty",value);}catch{} return difficulty;
+  }
+  /* Session 22 fix: on reboot return to the last checkpoint (with a small nudge if it is blocked). */
+  function placeAtCheckpoint() {
+    const wantRoom = checkpoint.room || null, here = roomOf ? (roomOf() || null) : null;
+    if (wantRoom !== here) return;
+    let x = checkpoint.x, z = checkpoint.z;
+    if (collides(x, z)) {
+      let found = false;
+      for (const r of [0.8, 1.6, 2.4]) { for (let k = 0; k < 8 && !found; k++) { const a = k * Math.PI / 4, cx = x + Math.cos(a) * r, cz = z + Math.sin(a) * r; if (!collides(cx, cz)) { x = cx; z = cz; found = true; } } }
+      if (!found) return;
+    }
+    player.position.x = x; player.position.z = z;
+  }
+  function setCheckpoint(pos, room=null) { if(pos&&Number.isFinite(pos.x)&&Number.isFinite(pos.z)) checkpoint={x:pos.x,z:pos.z,room}; }
+  function getCheckpoint(){return {...checkpoint};}
+  function spawnAmbient() {
+    if(!active||difficulty==="Story")return;
+    const cap=touch?4:6, alive=enemies.filter(e=>e.state!=="dying").length;
+    if(alive>=cap)return;
+    const hard=difficulty==="Hard";
+    const spots=[{x:-40,z:-28,enemy:"glitch_drone",points:[{x:-38,z:-27},{x:-43,z:-30}]},{x:-43,z:-31,enemy:"dominion_patrol",points:[{x:-41,z:-29},{x:-45,z:-32}]},{x:65,z:-5,enemy:"glitch_drone",points:[{x:64,z:-2},{x:66,z:-8}]},{x:38,z:60,enemy:"erasure_drone",points:[{x:38,z:60},{x:40,z:61}]}];
+    if(hard&&Math.random()<0.08)spots[1]={x:66,z:-7,enemy:"dominion_enforcer",points:[{x:65,z:-6},{x:67,z:-8}]};
+    for(const spot of spots.slice(0,hard?4:2)){if(enemies.some(e=>e.ambient&&Math.hypot(e.x-spot.x,e.z-spot.z)<8))continue;if(Math.hypot(player.position.x-spot.x,player.position.z-spot.z)<22||collides(spot.x,spot.z))continue;spawn(spot.enemy,{x:spot.x,z:spot.z},{ambient:true,points:spot.points});if(enemies.filter(e=>e.state!=="dying").length>=cap)break;}
+  }
+  let ambientClock=0;
+  function tickAmbient(dt){ ambientClock+=dt; if(ambientClock<6)return; ambientClock=0; if(enemies.some(e=>e.quest&&e.state!=="dying"))return; spawnAmbient(); }
+
   /* ---------------- player ---------------- */
   function facingVec() { return tmp.set(Math.sin(P.facing), 0, Math.cos(P.facing)); }
   function face(angle) {
@@ -494,7 +624,7 @@ export function createCombat({
     return best;
   }
   function pushPlayer(dx, dz) {
-    const nx = THREE.MathUtils.clamp(player.position.x + dx, -bounds, bounds), nz = THREE.MathUtils.clamp(player.position.z + dz, -bounds, bounds);
+    const [nx, nz] = clampBounds(player.position.x + dx, player.position.z + dz);
     if (!collides(nx, player.position.z)) player.position.x = nx;
     if (!collides(player.position.x, nz)) player.position.z = nz;
   }
@@ -555,7 +685,7 @@ export function createCombat({
   function dodge() {
     if (!active || paused || document.body.classList.contains("story-busy") || P.down > 0 || P.dodgeT > 0 || P.dodgeCD > 0) return;
     animFx()?.play(powerDef.anim?.dodge, { dur: 0.46 });
-    P.dodgeT = 0.24; P.dodgeCD = 0.85; P.iframes = Math.max(P.iframes, 0.4); P.atkT = 0; P.queued = false; P.comboWindow = 0;
+    P.dodgeT = 0.24; P.dodgeCD = 0.85; P.iframes = Math.max(P.iframes, difficulty==="Story"?0.55:difficulty==="Hard"?0.32:0.4); P.atkT = 0; P.queued = false; P.comboWindow = 0;
     P.facing = player.rotation.y;
     P.dodgeDir.set(Math.sin(P.facing), 0, Math.cos(P.facing));
     shockwave({ x: player.position.x, z: player.position.z }, 1.1, powerDef.colors.accent);
@@ -593,6 +723,7 @@ export function createCombat({
   }
   function damagePlayer(dmg, from) {
     if (P.down > 0) return false;
+    dmg *= difficulty==="Hard"?1.28:difficulty==="Story"?0.62:1;
     P.hp = Math.max(0, P.hp - dmg);
     P.iframes = 0.55;
     vignette.classList.add("hit");
@@ -620,7 +751,8 @@ export function createCombat({
     if (powerDef.anim?.getup) animFx()?.play(powerDef.anim.getup, { dur: 1.1 });
     P.hp = P.maxHp; P.en = Math.max(P.en, 40); P.down = 0; P.iframes = 2;
     down.classList.remove("on");
-    for (const e of enemies) { if (e.state === "dying") continue; e.kx += (e.x - player.position.x) * 2; e.kz += (e.z - player.position.z) * 2; e.stun = 1.2; e.state = "stunned"; }
+    placeAtCheckpoint();
+    for (const e of enemies) { if (e.state === "dying" || e.quest) continue; e.kx += (e.x - player.position.x) * 2; e.kz += (e.z - player.position.z) * 2; e.stun = 1.2; e.state = "stunned"; }
     shockwave({ x: player.position.x, z: player.position.z }, 5, powerDef.colors.accent);
   }
 
@@ -678,6 +810,7 @@ export function createCombat({
     if (!P.power) P.en = Math.min(P.maxEn, P.en + 3.5 * dt);
     if (P.down > 0) { P.down -= dt; if (P.down <= 0) reboot(); }
     // enemies
+    tickAmbient(dt);
     for (const e of [...enemies]) updateEnemy(e, dt);
     // fx
     for (let i = fx.length - 1; i >= 0; i--) {
@@ -750,16 +883,16 @@ export function createCombat({
     if (canvas) { canvas.removeEventListener("pointerdown", onPointerDown); canvas.removeEventListener("pointerup", onPointerUp); }
     clearEnemies();
     P.power?.dispose?.();
-    for (const n of [bars, vignette, down, keysHint, btnAtk, btnDodge, btnSpecial]) n.remove();
+    for (const n of [bars, vignette, down, keysHint, btnAtk, btnDodge, btnSpecial,bossHud]) n.remove();
     while (dmgLayer.length) dmgLayer.pop().node.remove();
     scene.remove(root);
     for (const o of owned) o.dispose?.();
   }
   return {
-    update, setActive, setPaused, spawn, spawnDrones, onQuestEvent, attack, dodge, special, damagePlayer: (n, from) => damagePlayer(n, from), setCharacter, clearEnemies, dispose,
+    update, setActive, setPaused, spawn, spawnDrones, onQuestEvent, attack, dodge, special, damagePlayer: (n, from) => damagePlayer(n, from), setCharacter, clearEnemies, setDifficulty, setCheckpoint, getCheckpoint, clearAmbient, dispose,
     getState: () => ({
       hp: P.hp, en: P.en, combo: P.combo, dodging: P.dodgeT > 0, iframes: P.iframes, down: P.down > 0, power: !!P.power, specialCD: P.specialCD,
-      enemies: enemies.map((e) => ({ id: e.id, hp: e.hp, state: e.state, x: e.x, z: e.z }))
+      difficulty, checkpoint:{x:checkpoint.x,z:checkpoint.z}, enemies: enemies.map((e) => ({ id: e.id, type:e.type, hp: e.hp, state: e.state, x: e.x, z: e.z, alert:e.alert, patrol:e.patrol }))
     })
   };
 }

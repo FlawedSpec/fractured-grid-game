@@ -27,21 +27,42 @@
       "text": "Ask the second evacuee"
     },
     {
-      "type": "defeat",
-      "enemy": "glitch_drone",
-      "count": 2,
+      "type": "defend",
+      "enemy": "erasure_drone",
+      "count": 3,
+      "duration": 18,
       "text": "Defend the exits",
       "spawn": {
-        "x": 29,
-        "z": 56,
+        "x": 30,
+        "z": 59,
         "points": [
           {
-            "x": 29,
-            "z": 56
+            "x": 25,
+            "z": 57
           },
           {
-            "x": 32,
-            "z": 56
+            "x": 36,
+            "z": 57
+          },
+          {
+            "x": 30,
+            "z": 60
+          }
+        ]
+      }
+    },
+    {
+      "type": "defeat",
+      "enemy": "the_redactor",
+      "count": 1,
+      "text": "Force the Redactor to withdraw — PROGRAM BLACKGLASS — ACCESS DENIED",
+      "spawn": {
+        "x": 30,
+        "z": 60,
+        "points": [
+          {
+            "x": 30,
+            "z": 60
           }
         ]
       }

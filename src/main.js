@@ -362,6 +362,7 @@ const world = createWorld({
 });
 /* Graphics chip in the world HUD: High (bloom + wet reflections + shadows) / Low (phones default). */
 const gfxChip = document.querySelector("#gfx-toggle");
+const difficultyChip = document.querySelector("#hud-difficulty");
 function syncGfx() {
   if (gfxChip) gfxChip.textContent = postfx.quality === "high" ? "Gfx: High" : "Gfx: Low";
   const region = world.region;
@@ -373,10 +374,14 @@ function syncGfx() {
 }
 postfx.onChange = syncGfx;
 gfxChip?.addEventListener("click", () => { postfx.setQuality(postfx.quality === "high" ? "low" : "high"); syncGfx(); });
+difficultyChip?.addEventListener("click",()=>{const order=["Story","Normal","Hard"],cur=combat.getState().difficulty;combat.setDifficulty(order[(order.indexOf(cur)+1)%order.length]);syncDifficulty();});
 window.__postfx = postfx;
 let spawnOwner=null; const questEnemyIds=new Set();
+function syncDifficulty(){const v=combat?.getState?.().difficulty||localStorage.getItem("fractured-grid-difficulty")||"Normal";if(difficultyChip)difficultyChip.textContent="Difficulty: "+v;}
 function routeEvent(ev) {
   if(ev.type==="clearQuestEnemies"){pendingSpawn=null;combat.clearEnemies();questEnemyIds.clear();spawnOwner=null;return;}
+  if(ev.type==="objectiveComplete" && ev.objective?.type==="goto")combat?.setCheckpoint({x:ev.objective.x,z:ev.objective.z},ev.objective.room||world.room||null);
+  if(ev.type==="objectiveRetry"){const cp=combat.getCheckpoint();if(["stealth","escape"].includes(ev.objective?.type)){characterRoot.position.x=ev.objective.start?.x??cp.x;characterRoot.position.z=ev.objective.start?.z??cp.z;}return;}
   if (ev.type === "spawnEnemies") {
     pendingSpawn = ev;
     flushSpawn();
@@ -384,6 +389,10 @@ function routeEvent(ev) {
   }
   combat.onQuestEvent(ev);
   if (ev.type === "defeat") quests.notify({...ev,quest:questEnemyIds.has(ev.id)?spawnOwner:null});
+  if(ev.type==="playerDown") quests.notify({type:"objectiveFailed",reason:"playerDown"});
+  if(ev.type==="spotted") quests.notify(ev);
+  if(ev.type==="bossWithdraw"){const w=document.createElement("div");w.className="fg-hud fg-toast big";w.innerHTML='<span class="k">ERASURE DIVISION</span><span class="m">The Redactor withdraws into the static.</span>';w.style.cssText="position:fixed;left:50%;top:26%;transform:translateX(-50%);z-index:40;pointer-events:none";document.body.append(w);setTimeout(()=>w.remove(),4200);}
+  if(ev.type==="questComplete" && ev.id==="i_chose"){const screen=document.createElement("div");screen.className="fg-hud fg-toast big";screen.innerHTML='<span class="k">INCOMING BROADCAST · DIRECTOR HALCYON VOSS</span><span class="m">You have drawn my attention. Continue, and the Grid will remember.</span>';screen.style.cssText="position:fixed;left:50%;top:34%;transform:translateX(-50%);z-index:40;pointer-events:none";document.body.append(screen);setTimeout(()=>screen.remove(),6200);}
   if (ev.type === "interact") world.story.talkTo(ev.npc);
   const flags = world.story.flags();
   if (flags && ev.type === "objectiveChanged" && ev.id === "cracked_signal") {
@@ -396,11 +405,17 @@ function routeEvent(ev) {
   }
 }
 let pendingSpawn = null;
+/* Session 22 fix: authored spawn points that sit inside a prop/shell collider are nudged to the nearest clear spot. */
+function clearSpot(pos){
+  if(!pos||!Number.isFinite(pos.x)||!world.collides(pos.x,pos.z))return pos;
+  for(let r=0.6;r<=3.6;r+=0.6)for(let k=0;k<12;k++){const a=k*Math.PI/6,x=pos.x+Math.cos(a)*r,z=pos.z+Math.sin(a)*r;if(!world.collides(x,z))return {x,z};}
+  return pos;
+}
 function flushSpawn() {
   if (!pendingSpawn) return;
   if (world.story?.busy()) return;
-  const ev=pendingSpawn; spawnOwner=ev.quest;questEnemyIds.clear();
-  for(let i=0;i<ev.count;i++){const a=i*2*Math.PI/ev.count;const pos=ev.points?.[i]||{x:ev.at.x+Math.cos(a)*ev.at.radius,z:ev.at.z+Math.sin(a)*ev.at.radius};const e=combat.spawn(ev.enemy,pos);if(e)questEnemyIds.add(e.id);}
+  const ev=pendingSpawn; combat.clearAmbient(); spawnOwner=ev.quest;questEnemyIds.clear();
+  for(let i=0;i<ev.count;i++){const a=i*2*Math.PI/ev.count;const pos=ev.points?.[i]||{x:ev.at.x+Math.cos(a)*ev.at.radius,z:ev.at.z+Math.sin(a)*ev.at.radius};const e=combat.spawn(ev.enemy,clearSpot(pos),{points:ev.points||ev.path,quest:true});if(e)questEnemyIds.add(e.id);}
 
   pendingSpawn = null;
 }
@@ -419,7 +434,7 @@ function syncStoryFlags(def, state) {
 function queueResumeSpawn(def,state) { /* The quest engine reconciles the remaining scoped enemies on update. */ }
 const quests = createQuests({ scene, THREE, ui: { hud: worldHud }, onEvent: routeEvent, talkMode: "external", heightAt:(x,z)=>world.heightAt(x,z) });
 const combat = createCombat({ scene, THREE, camera, player: characterRoot, canvas, toonGradient,
-  collides: world.collides, setFacing: world.setFacing, ui: { backButton: settingsButton }, onEvent: routeEvent, bounds: 57,
+  collides: world.collides, setFacing: world.setFacing, ui: { backButton: settingsButton }, onEvent: routeEvent, bounds: 68, respawn:{x:2.6,z:3.1}, roomOf:()=>world.room||null,
   animator: () => (selectedCharacter === "kaizen" ? kaizenVrm : echoVrm)?.userData.vrmController });
 onQuestStart(({ title }) => {
   worldHint.textContent = "New quest: " + title;
@@ -444,7 +459,9 @@ enterButton.addEventListener("click", async () => {
   bodyElement.classList.add("world-mode");
   await Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order","listening_wall","knowledge_shared","heat_of_the_hunt","not_alone","permission_to_leave","i_chose"].map(id=>quests.load("./src/quests/"+id+".json")));
   world.enter({ figure, characterName });
+  lastCombatRoom=world.room;
   combat.setCharacter(characterName === "Kaizen" ? "kaizen" : "echo7");
+  combat.setCheckpoint({x:2.6,z:3.1},null); syncDifficulty();
   combat.setActive(true);
   quests.setActive(true);
   Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order","listening_wall","knowledge_shared","heat_of_the_hunt","not_alone","permission_to_leave","i_chose"].map(id=>quests.load("./src/quests/"+id+".json"))).then(([def]) => {
@@ -538,12 +555,19 @@ function resize() {
 window.addEventListener("resize", resize, { passive: true });
 resize();
 
+let lastCombatRoom = null;
 function animate() {
   requestAnimationFrame(animate);
   const delta = Math.min(clock.getDelta(), 0.05);
   const time = clock.elapsedTime;
   if (world.isActive()) {
     world.update(delta, time);
+    const roomNow=world.room;
+    if(roomNow!==lastCombatRoom && world.isActive()){
+      if(roomNow)combat.setCheckpoint({x:characterRoot.position.x,z:characterRoot.position.z},roomNow);
+      else if(lastCombatRoom && !world.collides(characterRoot.position.x,characterRoot.position.z))combat.setCheckpoint({x:characterRoot.position.x,z:characterRoot.position.z},null);
+      lastCombatRoom=roomNow;
+    }
     const busy = world.story.busy();
     combat.setPaused(busy);
     if (!busy) flushSpawn();
