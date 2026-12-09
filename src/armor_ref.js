@@ -1,4 +1,5 @@
-/* REFERENCE ONLY (Session 24 art-a): prototype of black-glass / white-faceless armor attached to normalized VRM bones. Not imported by the game yet. Session 24 should port it into src/enemyart.js. NOTE: VRM 0.x models face -z in the normalized bone frame, so every plate hangs under a PI-yawed holder group (see `holders`). */
+/* Visual armor mounted on the normalized skeleton of the cloned enemy VRM. */
+import { buildHeroEnemy } from "./heroenemy.js";
 /* Prototype: procedural black-glass armor plates + mirrored visor + glass-eye sigil, attached to humanoid bones.
    attachArmor(THREE, vrm, kind, opts) -> { dispose() } ; kind: 'trooper' | 'enforcer' | 'redactor' | 'scout' */
 export function attachArmor(T, vrm, kind, scale = 1, visual = null) {
@@ -52,7 +53,7 @@ export function attachArmor(T, vrm, kind, scale = 1, visual = null) {
   const visorTex = own(new T.CanvasTexture(cv)); visorTex.colorSpace = T.SRGBColorSpace;
   const mirror = own(wire(new T.MeshBasicMaterial({ map: visorTex })));
   function put(bone, geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rot = [0, 0, 0], edge = true) {
-    const parent = hb(bone); if (!parent) return null; own(geo);
+    const parent = hb(bone); if (!parent) { geo.dispose(); return null; } own(geo);
     const m = new T.Mesh(geo, mat); m.onBeforeRender = () => syncMaterial(mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(...rot); m.name = 'FG armor'; parent.add(m);
     if (edge) { const o = new T.Mesh(geo, outline); o.onBeforeRender = () => syncMaterial(outline); o.scale.setScalar(1.07); m.add(o); armorOutlines.push(o); }
     return m;
@@ -60,51 +61,46 @@ export function attachArmor(T, vrm, kind, scale = 1, visual = null) {
   const sph = (r = 1) => new T.SphereGeometry(r, 16, 10);
   const cap = (r, l) => new T.CapsuleGeometry(r, l, 4, 10);
   const cyl = (rt, rb, h) => new T.CylinderGeometry(rt, rb, h, 14);
-  const heavy = kind === 'enforcer', S = scale;
-  const slit = own(wire(new T.MeshBasicMaterial({ color: new T.Color(kind === 'redactor' ? '#dff4ff' : '#c58bff').multiplyScalar(2.2) })));
-  if (kind === 'trooper' || kind === 'enforcer' || kind === 'scout') {
+  const hero = kind === "enforcer" || kind === "redactor";
+  const slit = own(wire(new T.MeshBasicMaterial({ color: new T.Color(
+    kind === "redactor" ? "#b7edff" : kind === "enforcer" ? "#a6cfff" : "#c58bff"
+  ).multiplyScalar(hero ? 1.45 : 2.2) })));
+  const finish = (detail = {}) => ({
+    eyeMat: hero ? slit : mirror, tick: detail.tick,
+    setQuality(high) { for (const o of armorOutlines) o.visible = !!high; },
+    dispose() { for (const o of owned) o.dispose?.(); for (const h of holders.values()) h.removeFromParent(); }
+  });
+  if (hero) {
+    const material = (color, emissive) => own(wire(new T.MeshToonMaterial({color, emissive, emissiveIntensity: .47})));
+    return finish(buildHeroEnemy(T, {put, material, shell:plate, trim:slit,
+      own, sync:syncMaterial, holder:hb, hasBone:n=>!!hbRaw(n)}, kind));
+  }
+  if (kind === 'trooper' || kind === 'scout') {
     // helmet: dark glossy shell covering hair + face, thin glowing slit visor
     put('head', sph(), glass, 0, 0.1, -0.005, 0.118, 0.134, 0.124);
     put('head', sph(), plate, 0, 0.005, 0.03, 0.078, 0.055, 0.075); // jaw / chin guard
     /* 24b: explicit glowing slit visor on the FRONT of the helmet (local -z of the head holder = body front) */
     put('head', new T.BoxGeometry(0.17, 0.026, 0.03), slit, 0, 0.088, -0.118, 1, 1, 1, [0, 0, 0], false);
     put('head', new T.BoxGeometry(0.2, 0.05, 0.02), plate, 0, 0.088, -0.104, 1, 1, 1, [0, 0, 0], false); // dark visor housing behind the slit
-    if (heavy) { put('head', new T.ConeGeometry(0.022, 0.16, 6), plate, 0, 0.245, -0.05, 1, 1, 1, [-0.45, 0, 0]); }
     // chest plate + glass-eye sigil
-    put('upperChest', sph(), plate, 0, 0.0, 0.03, heavy ? 0.215 : 0.175, heavy ? 0.18 : 0.145, 0.12);
-    put('chest', sph(), glass, 0, -0.04, 0.0, heavy ? 0.2 : 0.165, 0.12, 0.11);
+    put('upperChest', sph(), plate, 0, 0.0, 0.03, 0.175, 0.145, 0.12);
+    put('chest', sph(), glass, 0, -0.04, 0.0, 0.165, 0.12, 0.11);
     put('upperChest', new T.TorusGeometry(0.045, 0.006, 8, 28), trim, 0, 0.0, 0.145, 1, 1, 1, [0, 0, 0], false);
     put('upperChest', sph(0.022), glass, 0, 0.0, 0.147, 1, 1, 0.5, [0, 0, 0], false);
     put('upperChest', new T.BoxGeometry(0.006, 0.2, 0.006), trim, 0, -0.1, 0.15, 1, 1, 1, [0, 0, 0], false); // vertical trim line
     // pauldrons, bracers, greaves, belt
     for (const s of [-1, 1]) {
       const sk = s < 0 ? 'left' : 'right';
-      put(sk + 'UpperArm', sph(), plate, s * 0.08, 0.03, 0, heavy ? 0.2 : 0.1, heavy ? 0.13 : 0.065, heavy ? 0.17 : 0.095, [0, 0, s * -0.25]);
-      put(sk + 'UpperArm', new T.TorusGeometry(heavy ? 0.15 : 0.095, 0.005, 6, 24), trim, s * 0.06, -0.02, 0, 1, 1, 1, [0, s * -0.25, 0], false);
-      if (heavy) put(sk + 'UpperArm', sph(), glass, s * 0.13, 0.11, -0.01, 0.13, 0.085, 0.12, [0, 0, s * -0.3]);
-      put(sk + 'LowerArm', cap(heavy ? 0.05 : 0.038, 0.1), plate, 0, 0, 0, 1, 1, 1, [0, 0, 0]);
-      put(sk + 'UpperLeg', cap(heavy ? 0.08 : 0.066, 0.12), plate, 0, -0.12, 0.0, 1, 1, 1);
-      put(sk + 'LowerLeg', cap(heavy ? 0.064 : 0.05, 0.14), glass, 0, -0.14, 0.012);
+      put(sk + 'UpperArm', sph(), plate, s * 0.08, 0.03, 0, 0.1, 0.065, 0.095, [0, 0, s * -0.25]);
+      put(sk + 'UpperArm', new T.TorusGeometry(0.095, 0.005, 6, 24), trim, s * 0.06, -0.02, 0, 1, 1, 1, [0, s * -0.25, 0], false);
+      put(sk + 'LowerArm', cap(0.038, 0.1), plate, 0, 0, 0, 1, 1, 1, [0, 0, 0]);
+      put(sk + 'UpperLeg', cap(0.066, 0.12), plate, 0, -0.12, 0.0, 1, 1, 1);
+      put(sk + 'LowerLeg', cap(0.05, 0.14), glass, 0, -0.14, 0.012);
       put(sk + 'Foot', sph(), plate, 0, 0.0, 0.05, 0.052, 0.04, 0.095);
     }
-    put('hips', cyl(heavy ? 0.17 : 0.145, heavy ? 0.185 : 0.16, 0.07), plate, 0, 0.02, 0, 1, 1, 1);
-    put('hips', new T.TorusGeometry(heavy ? 0.18 : 0.155, 0.005, 6, 28), trim, 0, 0.0, 0, 1, 1, 1, [Math.PI / 2, 0, 0], false);
-    put('chest', sph(), glass, 0, 0.02, -0.07, heavy ? 0.19 : 0.15, 0.17, 0.07); // back plate
+    put('hips', cyl(0.145, 0.16, 0.07), plate, 0, 0.02, 0, 1, 1, 1);
+    put('hips', new T.TorusGeometry(0.155, 0.005, 6, 28), trim, 0, 0.0, 0, 1, 1, 1, [Math.PI / 2, 0, 0], false);
+    put('chest', sph(), glass, 0, 0.02, -0.07, 0.15, 0.17, 0.07); // back plate
   }
-  const dark = own(wire(new T.MeshToonMaterial({ color: '#2a2f48', emissive: '#10142a', emissiveIntensity: 1 })));
-  if (kind === 'redactor') { // tall dark figure, long dark coat, sharp light trim, dark helmet with a pale slit
-    for (const s of [-1, 1]) { const w = s < 0 ? 'left' : 'right'; put(w + 'Hand', sph(), dark, 0, -0.03, 0, 0.05, 0.065, 0.045); put(w + 'Foot', sph(), dark, 0, 0.0, 0.04, 0.05, 0.04, 0.1); }
-    put('head', sph(), glass, 0, 0.1, -0.005, 0.112, 0.136, 0.124);
-    put('head', new T.ConeGeometry(0.075, 0.22, 5), plate, 0, 0.25, -0.02, 1, 1, 1, [-0.25, 0, 0]); // peaked crown
-    put('head', new T.BoxGeometry(0.15, 0.022, 0.03), slit, 0, 0.088, -0.116, 1, 1, 1, [0, 0, 0], false); // pale slit visor on the front
-    put('head', new T.BoxGeometry(0.18, 0.046, 0.02), plate, 0, 0.088, -0.103, 1, 1, 1, [0, 0, 0], false);
-    const pts = [[0.17, 0.0], [0.2, -0.02], [0.22, -0.3], [0.29, -0.78], [0.33, -1.0], [0.26, -1.02], [0.18, -0.3], [0.16, -0.02]].map(([x, y]) => new T.Vector2(x, y));
-    const coat = new T.LatheGeometry(pts, 24); own(coat);
-    const parent = hb('hips'); if (parent) { const coatMat = own(wire(new T.MeshToonMaterial({ color: '#15172a', emissive: '#08091a', emissiveIntensity: 1, side: T.DoubleSide }))); const m = new T.Mesh(coat, coatMat); m.position.set(0, 0.06, -0.01); m.scale.set(1, 1, 0.8); parent.add(m); }
-    for (const s of [-1, 1]) put((s < 0 ? 'left' : 'right') + 'Shoulder', sph(), plate, s * 0.05, 0.04, 0, 0.1, 0.055, 0.09);
-    put('hips', new T.TorusGeometry(0.3, 0.007, 6, 40), slit, 0, -0.97, -0.01, 1, 0.8, 1, [Math.PI / 2, 0, 0], false); // pale hem line
-    put('upperChest', new T.TorusGeometry(0.11, 0.006, 6, 24), slit, 0, 0.14, 0, 1, 1, 1, [Math.PI / 2, 0, 0], false);
-    put('upperChest', new T.ConeGeometry(0.1, 0.35, 12, 1, true), plate, 0, 0.1, -0.06, 1, 1, 1, [Math.PI, 0, 0]); // high collar
-  }
-  return { eyeMat: mirror, setQuality(high) { for (const o of armorOutlines) o.visible = !!high; }, dispose() { for (const o of owned) o.dispose?.(); for (const h of holders.values()) h.removeFromParent(); } };
+  return finish();
 }

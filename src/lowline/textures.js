@@ -71,6 +71,18 @@ export function shopTextures(THREE) {
       for (let s = 0; s < 3; s++) { const yy = y0 + 30 + s * 45; g.fillRect(x0 + 8, yy, w - 16, 5); ge.fillRect(x0 + 8, yy, w - 16, 5); }
       g.fillRect(x0, y0 + h - 40, w, 40); ge.fillRect(x0, y0 + h - 40, w, 40);
       g.fillStyle = "#0a0814"; g.fillRect(x0 + w / 2 - 2, y0, 4, h);
+      // Product silhouettes and reflected highlights baked into the shop glass.
+      for(let shelf=0;shelf<3;shelf++) for(let j=0;j<6;j++){
+        const yy=y0+30+shelf*45, xx=x0+9+j*(w-18)/6, ph=7+((i*5+shelf*7+j*3)%11);
+        g.fillStyle=j%3===0?"#372535":"#182138"; g.fillRect(xx,yy-ph,6,ph);
+        g.fillStyle=j%2===0?"rgba(255,232,188,.55)":"rgba(206,238,255,.47)";
+        g.fillRect(xx+1,yy-ph+2,4,2);
+      }
+      g.fillStyle="rgba(204,229,255,.18)";
+      g.beginPath();g.moveTo(x0+2,y0+9);g.lineTo(x0+21,y0+3);g.lineTo(x0+w-5,y0+h-25);
+      g.lineTo(x0+w-11,y0+h-24);g.closePath();g.fill();
+      g.fillStyle="#181422";g.fillRect(x0+2,y0+h-31,w-4,28);
+      g.fillStyle="#3c3850";g.fillRect(x0+2,y0+h-33,w-4,2);
       // sign strip above
       g.fillStyle = col; g.fillRect(i * cw + 14, 10, cw - 28, 14); ge.fillStyle = col; ge.fillRect(i * cw + 14, 10, cw - 28, 14);
       ge.fillStyle = g.fillStyle = "#0c0a14"; for (let d = 0; d < 6; d++) { g.fillRect(i * cw + 22 + d * 16, 14, 8, 6); ge.fillRect(i * cw + 22 + d * 16, 14, 8, 6); }
@@ -144,3 +156,29 @@ export function chalkTexture(THREE) {
   return tex(THREE, c);
 }
 export { cv, tex };
+
+/* Generated sign lettering, original abstract icons and luminous borders.
+   Designed as 4x4 cells; sampled only by the single wayfinding batch. */
+export function wayfindingTexture(THREE) {
+  const [c,g]=cv(1024,384), w=256,h=96;
+  const labels=["NOODLES","REPAIRS","EXCHANGE","TEA HOUSE","TRANSIT","NIGHT SHIFT","PROVISIONS","WAYPOINT",
+    "COIL MARKET","MEMORY WALL","SKYRAIL STEPS","GLASSWATCH LN","LANTERN COURT","RELAY GALLERIES","TRANSIT COURT","LOWLINE"];
+  const colors=["#ffcb8d","#a9eefa","#f6a6d1","#ffd6a9","#a2f3dd","#cabbff","#ffe0a2","#abedf6"];
+  labels.forEach((label,i)=>{
+    const x=i%4*w, y=Math.floor(i/4)*h, tint=colors[i%8];
+    const bg=g.createLinearGradient(x,y,x,y+h);
+    bg.addColorStop(0,"#213046");bg.addColorStop(.5,"#101527");bg.addColorStop(1,"#251b33");
+    g.fillStyle=bg;g.fillRect(x,y,w,h);
+    g.strokeStyle=tint;g.lineWidth=2;g.strokeRect(x+7,y+7,w-14,h-14);
+    g.fillStyle=tint;
+    g.beginPath();
+    if(i<8){g.moveTo(x+31,y+29);g.lineTo(x+48,y+48);g.lineTo(x+31,y+67);g.lineTo(x+14,y+48);g.closePath();}
+    else {g.moveTo(x+13,y+39);g.lineTo(x+32,y+39);g.lineTo(x+32,y+28);g.lineTo(x+53,y+48);g.lineTo(x+32,y+68);g.lineTo(x+32,y+57);g.lineTo(x+13,y+57);g.closePath();}
+    g.stroke();
+    g.font="bold "+(label.length>11?20:27)+"px sans-serif";g.textBaseline="middle";
+    g.fillText(label,x+61,y+43,w-75);
+    g.globalAlpha=.54;g.fillRect(x+62,y+61,Math.min(148,label.length*12),2);
+    g.font="bold 11px sans-serif";g.fillText(i<8?"LOWLINE  /  SERVICE":"LOWLINE  /  DISTRICT",x+62,y+73,w-75);g.globalAlpha=1;
+  });
+  return tex(THREE,c,true,false);
+}

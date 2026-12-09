@@ -1,0 +1,23 @@
+{
+  "id": "companion_signal",
+  "title": "A Signal of Your Own",
+  "zone": "Neon Plaza",
+  "summary": "Lumi needs two spare parts from the south approach. Bring them back to open the Companion Workshop.",
+  "giver": "lumi",
+  "requires": ["cracked_signal"],
+  "npcs": {
+    "lumi": { "name": "Lumi", "x": -4.8, "z": -9, "color": "#59e8ff" }
+  },
+  "objectives": [
+    { "type": "goto", "x": 0, "z": 10.5, "r": 2.7, "text": "Follow Lumi's marker to the south approach" },
+    {
+      "type": "collect", "item": "companion_echo_cell", "count": 2,
+      "text": "Pick up two spare parts", "ordered": false,
+      "color": "#6cdccf", "accent": "#b1eee6",
+      "spawn": [{ "x": -1.1, "z": 11.6 }, { "x": 1.1, "z": 13.1 }]
+    },
+    { "type": "talk", "npc": "lumi", "text": "Bring the spare parts back to Lumi" }
+  ],
+  "reward": { "text": "Companion Workshop unlocked" },
+  "complete": "Visit the Companion Workshop beside Lumi to make your own companion."
+}

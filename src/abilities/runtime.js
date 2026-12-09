@@ -13,6 +13,7 @@ export function createRuntime(ctx, P) {
   const size = (n) => n * (d.tier === 2 ? 1.1 : 1) * (mod("wide") ? 1.3 : mod("focused") ? 0.75 : 1);
   const damage = (n) => n * (d.tier === 2 ? 1.25 : 1) * (mod("focused") ? 1.3 : 1);
   const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const ground = () => ctx.player?.position?.y != null ? ctx.player.position.y - .2 : 0;
   const list = () => { const a = []; ctx.eachEnemy((e) => a.push(e)); return a; };
   function clearLine(a, b) { const n = Math.ceil(dist(a, b) / 0.2); for (let i = 1; i <= n; i++) if (ctx.collides(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return false; return true; }
   function pull(e, p, n) { const r = dist(e, p) || 1, dx = (p.x - e.x) / r, dz = (p.z - e.z) / r; for (let i = 0; i < n; i += 0.1) { const s = Math.min(0.1, n - i), x = e.x + dx * s, z = e.z + dz * s; if (ctx.collides(x, z)) break; e.x = x; e.z = z; } }
@@ -34,40 +35,40 @@ export function createRuntime(ctx, P) {
       case "sand": e.abilitySand = 2; break;
     }
     ctx.hurt(e, damage(n) * scale, p, k, stun);
-    ctx.spark({ x: e.x, y: 1, z: e.z }, d.tint, 2, 2);
+    vfx.impact({ x: e.x, y: ground() + 1, z: e.z, tint: d.tint });
     if (chain && mod("chain")) { const other = list().filter((x) => x !== e && dist(x, e) <= 4 && clearLine(e, x)).sort((a, b) => dist(a, e) - dist(b, e))[0]; if (other) hit(other, n, e, scale * 0.6, false); }
   }
   function job(t, fn) { const j = { t, fn }; jobs.push(j); return j; }
   const here = () => ctx.playerPos();
   function form(scale = 1) {
-    const p = ctx.playerPos(), f = ctx.facing(), tint = d.tint;
+    const p = ctx.playerPos(), f = ctx.facing(), tint = d.tint, y = ground();
     const area = (r, n) => { for (const e of list()) if (dist(e, p) <= size(r) && clearLine(p, e)) hit(e, n, p, scale); };
     switch (d.form) {
-      case "burst": ctx.shockwave(p, size(3.6), tint); vfx.play("burst", { x: p.x, z: p.z, tint, r: size(3.6) }); area(3.6, 18); break;
+      case "burst": vfx.play("burst", { x: p.x, y, z: p.z, tint, r: size(3.6) }); area(3.6, 18); break;
       case "shield": {
         timers.shield = duration(2.5);
-        vfx.play("shield", { x: p.x, z: p.z, tint, r: size(1.4), life: timers.shield, follow: here });
-        job(timers.shield, () => { const q = here(); ctx.shockwave(q, size(2), tint); vfx.play("burst", { x: q.x, z: q.z, tint, r: size(2) }); for (const e of list()) if (dist(e, q) <= size(2) && clearLine(q, e)) hit(e, 12, q, scale); return true; });
+        vfx.play("shield", { x: p.x, y, z: p.z, tint, r: size(1.4), life: timers.shield, follow: here });
+        job(timers.shield, () => { const q = here(); vfx.play("burst", { x: q.x, y: ground(), z: q.z, tint, r: size(2) }); for (const e of list()) if (dist(e, q) <= size(2) && clearLine(q, e)) hit(e, 12, q, scale); return true; });
         break;
       }
-      case "buff": timers.buff = duration(6); ctx.shockwave(p, size(1.2), tint); vfx.play("buff", { x: p.x, z: p.z, tint, life: timers.buff, follow: here }); break;
+      case "buff": timers.buff = duration(6); vfx.play("buff", { x: p.x, y, z: p.z, tint, life: timers.buff, follow: here }); break;
       case "heal": {
         let left = duration(1.5); const total = left;
-        vfx.play("heal", { x: p.x, z: p.z, tint, life: total, follow: here });
+        vfx.play("heal", { x: p.x, y, z: p.z, tint, life: total, follow: here });
         job(0, (dt) => { const s = Math.min(dt, left); P.hp = Math.min(P.maxHp, P.hp + damage(18) * scale * s / total); left -= s; return left <= 0; });
         break;
       }
-      case "decoy": ctx.decoy(p.x + f.x, p.z + f.z, duration(3)); vfx.play("decoy", { x: p.x + f.x, z: p.z + f.z, fx: f.x, fz: f.z, tint, life: duration(3) }); break;
+      case "decoy": ctx.decoy(p.x + f.x, p.z + f.z, duration(3)); vfx.play("decoy", { x: p.x + f.x, y, z: p.z + f.z, fx: f.x, fz: f.z, tint, life: duration(3) }); break;
       case "grab": {
         const e = list().filter((e) => dist(e, p) <= 7 && clearLine(p, e)).sort((a, b) => dist(a, p) - dist(b, p))[0];
-        if (e) { const q = { x: p.x + f.x * 1.5, z: p.z + f.z * 1.5 }; vfx.play("grab", { x: p.x, z: p.z, tx: e.x, tz: e.z, tint }); pull(e, q, dist(e, q)); hit(e, 8, p, scale); }
-        else vfx.play("burst", { x: p.x, z: p.z, tint, r: 1 });
+        if (e) { const q = { x: p.x + f.x * 1.5, z: p.z + f.z * 1.5 }; vfx.play("grab", { x: p.x, y, z: p.z, tx: e.x, tz: e.z, tint }); pull(e, q, dist(e, q)); hit(e, 8, p, scale); }
+        else vfx.play("burst", { x: p.x, y, z: p.z, tint, r: 1 });
         break;
       }
       case "trap": {
         if (jobs.filter((j) => j.trap).length >= 2) break;
         let left = duration(12);
-        const h = vfx.play("trap", { x: p.x, z: p.z, tint, r: size(1.6), life: left });
+        const h = vfx.play("trap", { x: p.x, y, z: p.z, tint, r: size(1.6), life: left });
         const j = job(0, (dt) => { left -= dt; const e = list().find((e) => dist(e, p) <= size(1.6) && clearLine(p, e)); if (e) { hit(e, 20, p, scale); h.pop(); } else if (left <= 0) h.end(); return !!e || left <= 0; });
         j.trap = true;
         break;
@@ -75,14 +76,14 @@ export function createRuntime(ctx, P) {
       case "dash": {
         let left = 4.5, since = 0; const seen = new Set();
         P.iframes = Math.max(P.iframes, 0.25);
-        vfx.play("dash", { x: p.x, z: p.z, fx: f.x, fz: f.z, tint });
+        vfx.play("dash", { x: p.x, y, z: p.z, fx: f.x, fz: f.z, tint });
         job(0, (dt) => {
           const step = Math.min(left, 18 * dt, 1);
           for (let i = 0; i < step; i += 0.1) {
             const s = Math.min(0.1, step - i), q = ctx.playerPos();
             if (ctx.collides(q.x + f.x * s, q.z + f.z * s)) return true;
             ctx.move(f.x * s, f.z * s);
-            since += s; if (since > 0.55) { since = 0; vfx.play("dash", { x: q.x, z: q.z, fx: f.x, fz: f.z, tint }); }
+            since += s; if (since > 0.55) { since = 0; vfx.play("dash", { x: q.x, y: ground(), z: q.z, fx: f.x, fz: f.z, tint }); }
             for (const e of list()) if (!seen.has(e) && dist(e, q) < size(1)) { seen.add(e); hit(e, 10, q, scale); }
           }
           left -= step; return left <= 0;
@@ -91,17 +92,21 @@ export function createRuntime(ctx, P) {
       }
       case "projectile": case "beam": {
         const beam = d.form === "beam"; let traveled = 0; const seen = new Set();
-        const h = vfx.play(d.form, { x: p.x, z: p.z, fx: f.x, fz: f.z, tint });
-        const finish = () => { if (beam) h.end(0.25); else h.end(); };
+        const h = vfx.play(d.form, { x: p.x, y, z: p.z, fx: f.x, fz: f.z, tint });
+        const advance = () => {
+          if (beam) h.len(traveled);
+          else h.move(p.x + f.x * traveled, p.z + f.z * traveled);
+        };
+        const finish = () => { advance(); h.pop(); };
         job(0, (dt) => {
           const end = Math.min(beam ? 9 : 12, traveled + (beam ? 15 : 14) * dt);
           for (; traveled < end; traveled += 0.15) {
             const q = { x: p.x + f.x * traveled, z: p.z + f.z * traveled };
-            if (ctx.collides(q.x, q.z)) { ctx.spark({ x: q.x, y: 1, z: q.z }, tint, 4, 3); finish(); return true; }
-            for (const e of list()) if (!seen.has(e) && dist(e, q) < size(0.65)) { seen.add(e); hit(e, beam ? 22 : 16, q, scale); if (!mod("piercing")) { if (!beam) h.move(q.x, q.z); finish(); return true; } }
+            if (ctx.collides(q.x, q.z)) { finish(); return true; }
+            for (const e of list()) if (!seen.has(e) && dist(e, q) < size(0.65)) { seen.add(e); hit(e, beam ? 22 : 16, q, scale); if (!mod("piercing")) { finish(); return true; } }
           }
-          if (beam) h.len(traveled); else h.move(p.x + f.x * traveled, p.z + f.z * traveled);
           if (traveled >= (beam ? 9 : 12)) { finish(); return true; }
+          advance();
           return false;
         });
         break;
@@ -144,7 +149,7 @@ export function createRuntime(ctx, P) {
     if (refill > 0) { refill -= dt; if (refill <= 0) { charges++; refill = charges < (level("fewer_charges") === 2 ? 1 : 2) ? severity("fewer_charges", 12, 16) : 0; } }
     for (const j of [...jobs]) { j.t -= dt; if (j.t <= 0 && j.fn(dt)) jobs.splice(jobs.indexOf(j), 1); }
     overlay.classList.toggle("on", !!timers.glitch);
-    sparkT -= dt; if (sparkT <= 0) { sparkT = 0.28; for (const e of list()) { if (e.abilityBurn > 0) ctx.spark({ x: e.x, y: 1.2, z: e.z }, "#ff8a3d", 2, 1.5); else if (e.abilitySlow > 0 || e.abilityBlind > 0 || e.abilitySand > 0 || e.abilityLight > 0) ctx.spark({ x: e.x, y: 1.3, z: e.z }, d.tint, 1, 1); } }
+    sparkT -= dt; if (sparkT <= 0) { sparkT = 0.28; for (const e of list()) { if (e.abilityBurn > 0) vfx.impact({ x: e.x, y: ground() + 1.2, z: e.z, tint: "#ff8a3d", r:.42 }); else if (e.abilitySlow > 0 || e.abilityBlind > 0 || e.abilitySand > 0 || e.abilityLight > 0) vfx.impact({ x: e.x, y: ground() + 1.3, z: e.z, tint: d.tint, r:.34 }); } }
   }
   const max = () => (level("fewer_charges") === 2 ? 1 : 2);
   return {

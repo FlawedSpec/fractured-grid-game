@@ -1,13 +1,7 @@
-/* Session 26 fix: hairstyle choices for the Create Your Own VRM.
-   The player VRM (vivi_player) has one anime hair mesh (a bob), so the hairstyle buttons did nothing.
-   - "Anime" styles reuse hair meshes extracted from the other CC0 VRoid sample models already shipped in the repo
-     (victoria_crowd, shino, saku_crowd), baked into the player's raw model space aligned by the head bone
-     (tools/extract_hair_glb.py). They are plain meshes parented to the head bone, drawn with a clone of the
-     player's own hair material (same cel shading) and the donor's hair texture.
-   - Textured styles (afro, puffs, locs, braids, cornrows, curly) reuse the procedural hair built by custom.js for the
-     fallback figure, re-shaded with the cel hair material and fitted to the VRM head.
-   Hair files load lazily the first time a style needs them. */
+/* The bob stays native to the VRM. Existing CC0 donor meshes supply anime cuts;
+   textured cuts use the same original, batched mesh art as the fallback figure. */
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { createTexturedHair, makeHairRamp } from "./hairforms.js";
 
 export const HAIR_STYLE_SOURCES = {
   "bob": { kind: "base" },
@@ -28,19 +22,35 @@ export const HAIR_STYLE_SOURCES = {
 
 const isHairMesh = (o) => (o.isMesh || o.isSkinnedMesh) && [].concat(o.material).some(m => /Hair_00_HAIR/i.test(m.name || "")) && ![].concat(o.material).some(m => /HairBack/i.test(m.name || ""));
 
-export function createHairStyles({ THREE, vrm, group, getProceduralHair, procScale = 0.62 }) {
+export function createHairStyles({ THREE, vrm }) {
   const loader = new GLTFLoader();
   const head = vrm.humanoid.getRawBoneNode("head");
-  const baseHair = [];
+  const baseHair = [], scalpBack = [];
   let hairMat = null;
   vrm.scene.traverse(o => {
     if (isHairMesh(o)) {
       baseHair.push(o);
       hairMat ||= [].concat(o.material).find(m => /Hair_00_HAIR/i.test(m.name || ""));
-    }
+    } else if ((o.isMesh || o.isSkinnedMesh) && [].concat(o.material)
+      .every(m => /HairBack/i.test(m.name || ""))) scalpBack.push(o);
   });
   const donors = new Map();   // file -> { group, promise }
-  const procs = new Map();    // style -> holder
+  let proc = null;           // only one custom hair mesh stays resident
+  let procStyle = null;
+  let currentAccent = "#c7d9d2";
+  // Vivi's raw VRM head origin is at the base, with front pointing -Z.
+  // Scale in bone-local units, rather than reading a skinned mesh's world AABB
+  // before its bind matrices have been refreshed.
+  const hairFrame = new THREE.Matrix4().makeTranslation(0, .078, -.037)
+    .multiply(new THREE.Matrix4().makeRotationY(Math.PI))
+    .multiply(new THREE.Matrix4().makeScale(.53, .43, .51))
+    .multiply(new THREE.Matrix4().makeTranslation(0, -2.045, 0));
+  const proceduralHair = new THREE.MeshToonMaterial({ color: "#292e3b", vertexColors: true, gradientMap: makeHairRamp(THREE) });
+  const proceduralTie = new THREE.MeshToonMaterial({ color: "#c7d9d2" });
+  // These meshes ride under the raw head bone but own their tint; the full
+  // look traversal should not make cloned materials on every hairstyle swap.
+  proceduralHair.name = "sculpted creator hair";
+  proceduralTie.name = "sculpted creator tie";
   let wanted = null;
   let currentHairColor = "#292e3b";
 
@@ -58,6 +68,7 @@ export function createHairStyles({ THREE, vrm, group, getProceduralHair, procSca
   }
 
   function loadDonor(file) {
+    if (!head || !hairMat) return;
     if (donors.has(file)) return donors.get(file).promise;
     const entry = { group: null };
     entry.promise = loader.loadAsync(file).then(gltf => {
@@ -85,52 +96,36 @@ export function createHairStyles({ THREE, vrm, group, getProceduralHair, procSca
     return entry.promise;
   }
 
+  function clearProc() {
+    if (!proc) return;
+    proc.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
+    proc.removeFromParent();
+    proc = null;
+    procStyle = null;
+  }
+
   function buildProc(style) {
-    if (procs.has(style)) return procs.get(style);
-    const src = getProceduralHair?.(style);
-    if (!src) return null;
-    const holder = new THREE.Group();
-    holder.name = "Procedural hair " + style;
-    const clone = src.clone(true);
-    const drop = [];
-    clone.traverse(o => {
-      if (!o.isMesh) return;
-      if (o.material.type === "MeshBasicMaterial" && o.material.side === THREE.BackSide) { drop.push(o); return; }
-      const shade = /bbc0cc/i.test(o.material.color?.getHexString?.() || "");
-      const m = hairMat.clone();
-      m.map = null;
-      if ("shadeMultiplyTexture" in m) m.shadeMultiplyTexture = null;
-      m.name = hairMat.name;
-      m.userData.fgShadeMul = shade ? 0.72 : 1;
-      o.material = m;
-      o.frustumCulled = false;
-    });
-    drop.forEach(o => o.parent.remove(o));
-    holder.add(clone);
-    // Fit: procedural hair is authored around the procedural head centre (0, 2.045, 0), +z = front.
-    // Place it on the VRM head using the VRM face-mesh centre, in the unscaled VRM group frame.
-    group.updateMatrixWorld(true);
-    const face = vrm.scene.getObjectByName("Facebaked_7");
-    const target = new THREE.Vector3();
-    if (face) new THREE.Box3().setFromObject(face, true).getCenter(target); else head.getWorldPosition(target);
-    group.worldToLocal(target);
-    const M = new THREE.Matrix4().makeTranslation(target.x, target.y, target.z)
-      .multiply(new THREE.Matrix4().makeScale(procScale, procScale, procScale))
-      .multiply(new THREE.Matrix4().makeTranslation(0, -2.045, 0));
-    clone.applyMatrix4(M);
-    holder.visible = false;
-    group.add(holder);
-    group.updateMatrixWorld(true);
-    head.attach(holder); // follow head motion (keeps world transform)
-    procs.set(style, holder);
-    return holder;
+    if (!head) return null;
+    if (procStyle !== style) {
+      clearProc();
+      proc = createTexturedHair(THREE, style, proceduralHair, proceduralTie);
+      if (!proc) return null;
+      procStyle = style;
+      proc.matrix.copy(hairFrame);
+      proc.matrixAutoUpdate = false;
+      proc.traverse(o => {
+        if (o.isMesh) o.userData.customOwnedMaterials = [o.material];
+      });
+      head.add(proc);
+    }
+    return proc;
   }
 
   function refresh() {
     const spec = HAIR_STYLE_SOURCES[wanted] || HAIR_STYLE_SOURCES["straight-long"];
     let showBase = spec.kind === "base";
     for (const [file, e] of donors) if (e.group) e.group.visible = false;
-    for (const h of procs.values()) h.visible = false;
+    if (spec.kind !== "proc") clearProc();
     if (spec.kind === "donor") {
       const e = donors.get(spec.file);
       if (e?.group) e.group.visible = true; else showBase = true; // until loaded
@@ -139,20 +134,21 @@ export function createHairStyles({ THREE, vrm, group, getProceduralHair, procSca
       if (h) h.visible = true; else showBase = true;
     }
     baseHair.forEach(o => { o.visible = showBase; });
+    scalpBack.forEach(o => { o.visible = spec.kind !== "proc" || showBase; });
   }
 
   function apply(look = {}) {
     const style = look.hairstyle || "straight-long";
     currentHairColor = look.hairColor || "#292e3b";
+    currentAccent = look.outfitAccent || "#c7d9d2";
     wanted = style;
     const spec = HAIR_STYLE_SOURCES[style];
     if (spec?.kind === "donor") loadDonor(spec.file);
     refresh();
     // hair colour on donor + procedural hair
     for (const e of donors.values()) e.group?.traverse(o => { if (o.isMesh) tint(o.material); });
-    for (const h of procs.values()) h.traverse(o => {
-      if (o.isMesh) { tint(o.material); if (o.material.userData.fgShadeMul && o.material.userData.fgShadeMul !== 1) { o.material.color.multiplyScalar(o.material.userData.fgShadeMul); } }
-    });
+    proceduralHair.color.set(currentHairColor);
+    proceduralTie.color.set(currentAccent);
   }
 
   return { apply, baseHair };

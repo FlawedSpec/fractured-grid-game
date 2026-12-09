@@ -1,3 +1,4 @@
+import { batchPhoneEnemy } from "./lowline/enemy_lod.js";
 import {createRuntime} from "./abilities/runtime.js";
 import { createEnemyArt } from "./enemyart.js";
 /* Real-time action combat for Fractured Grid (cel-shaded, outlined).
@@ -230,9 +231,10 @@ export function createCombat({
   }
   const particlePool=Array.from({length:96},()=>({obj:new THREE.Mesh(G.spark,own(new THREE.MeshBasicMaterial())),v:new THREE.Vector3(),life:0}));
   const wavePool=Array.from({length:12},()=>({obj:new THREE.Mesh(G.ring,own(glow('#ffffff'))),life:0,radius:1}));
-  for(const f of [...particlePool,...wavePool]){f.obj.visible=false;root.add(f.obj);}
+  for(const f of [...particlePool,...wavePool]){f.obj.visible=false;f.obj.userData.fgBudgetDetail=60;root.add(f.obj);}
   function spark(pos,color,n=6,speed=3,shards=false){
-    for(let i=0;i<Math.min(n,[4,10,22][tier()]);i++){
+    const available = touch ? Math.max(0, 12 - particlePool.filter(f=>f.life>0).length) : Infinity;
+    for(let i=0;i<Math.min(n,[4,10,22][tier()],available);i++){
       const f=particlePool.find(p=>p.life<=0);if(!f)break;
       const a=Math.random()*Math.PI*2;f.life=f.max=shards?.65:.32;f.obj.visible=true;f.obj.geometry=shards?G.shard:G.spark;f.obj.material.color.set(color);f.obj.position.set(pos.x,pos.y||1,pos.z);f.v.set(Math.cos(a),.4+Math.random(),Math.sin(a)).multiplyScalar(speed*(.5+Math.random()));f.obj.scale.set(.7,2.2,.7);f.obj.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),f.v.clone().normalize());
     }
@@ -269,8 +271,12 @@ export function createCombat({
   function buildDrone(def, id) {
     const g = new THREE.Group();
     const art = buildArt(id, def), {body3d} = art;
+    if(touch){
+      batchPhoneEnemy(THREE,art);
+      art.outlines.forEach(o=>o.visible=false);
+    }
     const shadow = new THREE.Mesh(G.disc, new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.35,depthWrite:false}));
-    shadow.rotation.x=-Math.PI/2; g.add(body3d);
+    shadow.rotation.x=-Math.PI/2; shadow.userData.fgBudgetDetail=70; g.add(body3d);
     // health bar
     const hb = new THREE.Group();
     const hbBg = new THREE.Mesh(G.bar, new THREE.MeshBasicMaterial({ color: "#12081c", depthTest: false, transparent: true }));
@@ -305,7 +311,7 @@ export function createCombat({
       id: idCounter++, type: enemyId, def, hp: def.hp * (difficulty==="Hard"?1.22:difficulty==="Story"?0.82:1), maxHp:def.hp * (difficulty==="Hard"?1.22:difficulty==="Story"?0.82:1), x: pos.x, z: pos.z, kx: 0, kz: 0, state: "idle", t: 0, flash: 0, stun: 0,
       hit: false, dir: new THREE.Vector3(), patrol: patrolPath, patrolIndex: 0, alert: 0, spotted: false, searchT: 0, quest: !!options.quest, ambient: !!options.ambient, phase: Math.random() * 6, glitch: 0, glitchT: 0.5 + Math.random(), m, deathT: 0, attacking: false, spawnT: 0
     };
-    m.g.position.set(e.x, 0, e.z);
+    m.g.position.set(e.x, def.hover, e.z);
     m.shadow.position.set(e.x, 0.03, e.z);
     root.add(m.g, m.shadow);
     m.g.scale.setScalar(0.01);
@@ -516,7 +522,7 @@ export function createCombat({
     m.visual.glow=wind*.8+(e.phaseTwo?.22:0)+(e.state==='stunned'?.25:0);
     m.body3d.rotation.x=(e.flinch/.22)*(def.heavy?.13:.30)+(e.state==='stunned'?.12:0)-(wind*.12);
     m.body3d.rotation.z=e.state==='stunned'?Math.sin(e.phase*8)*.08:0;
-    m.outlines.forEach(o=>o.visible=tier()===2);
+    m.outlines.forEach(o=>o.visible=!touch&&tier()===2);
     m.tails.forEach((o,i)=>o.rotation.x=tier()?Math.sin(e.phase*4+i)*.12:0);
     if(e.def.boss){bossHud.hidden=false;bossHud.querySelector("b").textContent=e.def.name+(e.phaseTwo?" · PHASE 2":" · PHASE 1");bossHud.querySelector("i").style.width=Math.max(0,e.hp/(e.phaseTwo?e.maxHp*.52:e.maxHp)*100)+"%";}
     if (m.hb.visible) {
@@ -816,11 +822,12 @@ export function createCombat({
     if (P.down > 0) { P.down -= dt; if (P.down <= 0) reboot(); }
     // enemies
     tickAmbient(dt);
-    const vrmCap = window.__postfx?.minimal ? 3 : touch ? 4 : 6;
-    const nearestVrm = new Set(enemies.slice()
-      .sort((a,b) => Math.hypot(a.x-player.position.x,a.z-player.position.z)-Math.hypot(b.x-player.position.x,b.z-player.position.z))
-      .slice(0,vrmCap));
-    for (const e of [...enemies]) updateEnemy(e, dt, !nearestVrm || nearestVrm.has(e));
+    const vrmCap = touch ? 1 : window.__postfx?.minimal ? 3 : 6;
+    const distance = (e) => Math.hypot(e.x-player.position.x,e.z-player.position.z);
+    const nearestVrm = new Set(enemies.filter(e=>e.def.humanoid).map(e=>({e,d:distance(e)}))
+      .sort((a,b) => (a.d-(a.e.def.boss&&a.d<18?10:0))-(b.d-(b.e.def.boss&&b.d<18?10:0)))
+      .slice(0,vrmCap).map(({e})=>e));
+    for (const e of [...enemies]) updateEnemy(e, dt, nearestVrm.has(e));
     syncEnemyArtDebug();
     tickCheckpoint(dt);
     // fx

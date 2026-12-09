@@ -1,3 +1,5 @@
+import { buildPlazaArt } from "./plaza_art.js";
+import { streetFace, routePost } from "./streetscape.js";
 import { buildDistricts } from "./districts.js";
 /* Lowline / Neon Plaza: a radius-57 playable district around The Fracture with six landmarks,
    street-oriented cyberpunk blocks, wet reflective ground, boundary shutters and a layered skyline.
@@ -43,15 +45,15 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
   reseed(20261203);
 
   /* ---------------- sky, fog colours, lights ---------------- */
-  const sky = createSky(THREE);
+  const sky = createSky(THREE, { compact:quality!=="high" });
   root.add(sky.mesh);
-  const hemi = new THREE.HemisphereLight("#4f5a9e", "#1a0f24", 1.35); root.add(hemi);
-  const moon = new THREE.DirectionalLight("#a9b8ff", 1.5);
+  const hemi = new THREE.HemisphereLight("#788ab9", "#271b31", 1.42); root.add(hemi);
+  const moon = new THREE.DirectionalLight("#b9ccff", 1.5);
   moon.position.set(-18, 30, -26); moon.castShadow = quality === "high";
   moon.shadow.mapSize.set(2048, 2048); moon.shadow.bias = -0.0006; moon.shadow.normalBias = 0.03;
   Object.assign(moon.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 90 });
   root.add(moon, moon.target);
-  const warmKey = new THREE.DirectionalLight("#ff9fd0", 0.55); warmKey.position.set(14, 30, 18); root.add(warmKey);
+  const warmKey = new THREE.DirectionalLight("#ffd5b7", 0.55); warmKey.position.set(14, 30, 18); root.add(warmKey);
   const pl = (color, i, d, x, y, z) => { const l = new THREE.PointLight(color, i, d, 1.6); l.position.set(x, y, z); root.add(l); return l; };
   const fractureLight = pl("#a24dff", 38, 22, 0, 3.2, -4.6);
   const plazaFill = pl("#ff9a5a", 24, 22, 9, 5, 6);
@@ -69,7 +71,10 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
     // G: paved walkways (3 m) with kerb halo
     g.lineCap = "round"; g.lineJoin = "round";
     g.globalCompositeOperation = "lighter";
-    for (const [a, b] of PATHS) { g.strokeStyle = "rgb(0,255,0)"; g.lineWidth = 3.2 * k; g.beginPath(); g.moveTo(...P(...a)); g.lineTo(...P(...b)); g.stroke(); }
+    for (const [width,green] of [[3.75,60],[3.45,75],[3.2,120]]) for (const [a,b] of PATHS) {
+      g.strokeStyle = `rgb(0,${green},0)`; g.lineWidth = width*k;
+      g.beginPath(); g.moveTo(...P(...a)); g.lineTo(...P(...b)); g.stroke();
+    }
     // B: plaza disc + landmark courts
     const disc = (x, z, r, v = 255) => { g.fillStyle = `rgb(0,0,${v})`; g.beginPath(); g.arc(...P(x, z), r * k, 0, Math.PI * 2); g.fill(); };
     disc(0, 0, 15.5); disc(LANDMARKS.market.x, LANDMARKS.market.z, 9, 200); disc(LANDMARKS.lantern.x, LANDMARKS.lantern.z, 11, 200); disc(LANDMARKS.wall.x, LANDMARKS.wall.z, 6, 180);
@@ -112,10 +117,13 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
         vec3 paver = tA * vec3(0.36, 0.33, 0.46);
         vec3 plazaC = texture2D(tTile, vWP.xz * 0.2).rgb * vec3(0.46, 0.40, 0.56);
         float pr = length(vWP.xz);
-        plazaC *= 1.0 - 0.28 * smoothstep(0.08, 0.0, abs(fract(pr / 3.0) - 0.5) - 0.42);
+        float joints = abs(fract(pr / 3.0) - 0.5);
+        plazaC *= mix(1.0, 0.76, smoothstep(0.408, 0.465, joints));
         vec3 col = mix(asphalt, paver, gWalk);
         col = mix(col, plazaC, gPlaza * (1.0 - gWalk * 0.4));
-        col *= 1.0 - gPuddle * 0.6;
+        float curb = max(0.0, smoothstep(0.15, 0.44, gWalk) - smoothstep(0.58, 0.95, gWalk));
+        col += vec3(0.032, 0.043, 0.062) * curb;
+        col *= 1.0 - gPuddle * 0.53;
         diffuseColor.rgb *= col;`)
       .replace("#include <roughnessmap_fragment>", `float roughnessFactor = mix(mix(0.8, 0.62, max(gPlaza, gWalk)), 0.22, gPuddle);`)
       .replace("#include <normal_fragment_maps>", `{ vec3 tn = texture2D(tTileN, vWP.xz * 0.30).xyz * 2.0 - 1.0; float k = (1.0 - gPuddle) * 0.6 * max(gWalk, gPlaza);
@@ -161,6 +169,7 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
       A.quad(f.p(ax - aw / 2, 3.25, hd + 1.4), f.p(ax + aw / 2, 3.25, hd + 1.4), f.p(ax + aw / 2, 3.9, hd), f.p(ax - aw / 2, 3.9, hd), f.v(0, 0.9, 0.4));
       B.box(f, ax - aw / 2, ax + aw / 2, 3.15, 3.25, hd + 1.3, hd + 1.45, neons[Math.floor(rand() * 4)], "unit");
     }
+    if (!opts.shutter) streetFace(B, f, w, d, h);
     // upper tiers with setbacks
     let y = shopH + 0.45, tw = w, td = d, tier = 0;
     const tiers = h > 16 ? 3 : h > 9 ? 2 : 1;
@@ -197,11 +206,15 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
     // vertical blade sign on a corner, facing along the street
     if (rand() < 0.6 && h > 8) {
       const sx = rand() < 0.5 ? -1 : 1, sh = 3 + rand() * Math.min(5, h - 7), sy = shopH + 1 + rand() * 2;
-      const g = new Frame(0, 0, 0); // local helper: blade lies in the x=const plane, perpendicular to the facade
+      const xb = sx * (hw - 0.6); // paired external sign faces, clear of the backing
       const cell = Math.floor(rand() * 16);
-      const p0 = f.p(sx * (hw - 0.6), sy, hd + 0.2), p1 = f.p(sx * (hw - 0.6), sy, hd + 1.4), p2 = f.p(sx * (hw - 0.6), sy + sh, hd + 1.4), p3 = f.p(sx * (hw - 0.6), sy + sh, hd + 0.2);
-      const uv = signCell(cell), n = f.v(1, 0, 0), nn = f.v(-1, 0, 0);
-      B.acc("sign").quad(p0, p1, p2, p3, n, uv); B.acc("sign").quad(p1, p0, p3, p2, nn, [uv[1], uv[0], uv[3], uv[2]]);
+      const blade = (x, flip) => {
+        const points = [[sy,hd+.2],[sy,hd+1.4],[sy+sh,hd+1.4],[sy+sh,hd+.2]];
+        const ord = flip?[1,0,3,2]:[0,1,2,3];
+        const n = f.v(flip?1:-1,0,0);
+        B.acc("sign").quad(...ord.map(i=>f.p(x,...points[i])), n, signCell(cell));
+      };
+      blade(xb-.065,false); blade(xb+.065,true);
       B.box(f, sx * (hw - 0.6) - 0.06, sx * (hw - 0.6) + 0.06, sy - 0.1, sy + sh + 0.1, hd + 0.15, hd + 1.5, "dark", "unit");
     }
     // big billboard on the roof of taller blocks
@@ -349,6 +362,9 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
     B.box(f, -0.06, 0.06, 4.5, 4.62, -0.06, 1.1, "metal", "unit");
     B.box(f, -0.2, 0.2, 4.35, 4.5, 0.7, 1.25, "dark", "unit");
     B.box(f, -0.17, 0.17, 4.3, 4.35, 0.73, 1.22, color, "unit");
+    B.cyl(f,0,.97,.19,.19,4.23,4.28,"metal",8);
+    B.cyl(f,0,.97,.115,.17,4.28,4.40,color,8);
+    B.cyl(f,0,0,.085,.082,1.35,1.48,"metal",8,false);
     ctag="lamp",circle(x, z, 0.3);
     const p = f.p(0, 0.03, 0.95); lampPools.push([p[0], p[2], poolColor, 3.2]);
   }
@@ -369,7 +385,6 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
     B.box(f, -0.45, 0.25, 0.25, 0.45, 0.4, 0.45, "dark", "unit");
     ctag="vending",box(x, z, 0.6, 0.45, yaw);
   }
-  const foliage = [];
   function tree(x, z, s = 1, mat = "foliage") {
     if (!clear(x, z, 0.95 * s)) return;
     const f = new Frame(x, z, rand() * 6);
@@ -380,11 +395,18 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
     const blobs = [[0, 3.2, 0, 1.15], [0.7, 2.8, 0.3, 0.8], [-0.6, 2.9, -0.4, 0.85], [0.1, 3.8, -0.2, 0.75], [-0.3, 2.6, 0.6, 0.7]];
     for (const [bx, by, bz, br] of blobs) {
       m.compose(new THREE.Vector3(x + bx * s, by * s, z + bz * s), new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(), rand(), rand())), new THREE.Vector3(br * s, br * s * 0.85, br * s));
-      B.geom(mat, ico, m);
+      B.geom(mat, leafMass, m);
     }
     ctag="tree",circle(x, z, 0.95 * s);
   }
-  const ico = new THREE.IcosahedronGeometry(1, 1); owned.push(ico);
+  const leafMass = new THREE.SphereGeometry(1,quality==="high"?18:12,quality==="high"?12:8);
+  const leafPos=leafMass.attributes.position;
+  for(let i=0;i<leafPos.count;i++){
+    const x=leafPos.getX(i), y=leafPos.getY(i), z=leafPos.getZ(i);
+    const swell=1+.09*Math.sin(7*x+3*y)*Math.sin(5*z-2*y)+.054*Math.cos(8*y+3*z);
+    leafPos.setXYZ(i,x*swell,y*swell,z*swell);
+  }
+  leafMass.computeBoundingSphere();owned.push(leafMass);
   function crate(x, z, s = 1, yaw = 0) { const f = new Frame(x, z, yaw); B.box(f, -0.5 * s, 0.5 * s, 0, s, -0.5 * s, 0.5 * s, { side: "wood", top: "wood" }, "unit"); }
   function cableArc(a, b, sag, color = 0x241a33) {
     const pts = []; for (let i = 0; i <= 16; i++) { const t = i / 16; pts.push(new THREE.Vector3(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * sag, a[2] + (b[2] - a[2]) * t)); }
@@ -426,6 +448,8 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
 
   /* ---------------- The Fracture (0,-7.6) ---------------- */
   const F = LANDMARKS.fracture;
+  owned.push(...buildPlazaArt(THREE, root, M, F).owned);
+  for(const o of root.getObjectByName("Fracture plaza inlays").children) o.userData.fgBudgetDetail=6;
   {
     const fr = new Frame(F.x, F.z, 0);
     const oct = (r0, r1, y0, y1, mat) => B.cyl(fr, 0, 0, r0, r1, y0, y1, mat, 8, true);
@@ -476,7 +500,7 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
     // seam light: a tall additive sheet in the crack plus a sky beam
     const seamMat = new THREE.MeshBasicMaterial({ map: M.glowTex, color: new THREE.Color("#c27bff").multiplyScalar(2.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     const seamSheet = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 9), seamMat); seamSheet.position.set(F.x, 4.6, F.z); root.add(seamSheet);
-    const seamSheet2 = seamSheet.clone(); seamSheet2.rotation.y = Math.PI / 2; seamSheet2.scale.x = 0.6; root.add(seamSheet2);
+    const seamSheet2 = seamSheet.clone(); seamSheet2.rotation.y = Math.PI / 2; seamSheet2.scale.x = 0.6; root.add(seamSheet2); seamSheet2.userData.fgBudgetDetail=28;
     const beamTex = (() => { const [c, g] = cv(4, 256); const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(0.7, "rgba(255,255,255,0.35)"); gr.addColorStop(1, "rgba(255,255,255,1)"); g.fillStyle = gr; g.fillRect(0, 0, 4, 256); return tex(THREE, c, true, false); })();
     owned.push(beamTex);
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.7, 60, 16, 1, true), new THREE.MeshBasicMaterial({ map: beamTex, color: new THREE.Color("#a64dff").multiplyScalar(0.9), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
@@ -611,7 +635,7 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
     const pMat2 = new THREE.MeshBasicMaterial({ color: new THREE.Color("#e8f6ff").multiplyScalar(1.1), side: THREE.DoubleSide });
     for (const [ex, ez] of [[D.x0 + 0.3, D.z0 + 0.3], [D.x1 - 0.3, D.z0 + 0.3], [D.x1 - 0.3, D.z1 - 0.3], [D.x0 + 0.3, D.z1 - 0.3]]) {
       const pts = cable([mx, D.y + 11.6, mz], [ex, D.y + 1.1, ez], 0.4);
-      for (let k = 1; k < pts.length - 1; k += 2) { const m = new THREE.Mesh(pGeo, k % 4 === 1 ? pMat : pMat2); m.position.copy(pts[k]); m.rotation.y = Math.atan2(ex - mx, ez - mz) + Math.PI / 2; root.add(m); pennants.push(m); }
+      for (let k = 1; k < pts.length - 1; k += 2) { const m = new THREE.Mesh(pGeo, k % 4 === 1 ? pMat : pMat2); m.position.copy(pts[k]); m.rotation.y = Math.atan2(ex - mx, ez - mz) + Math.PI / 2; root.add(m); m.userData.fgBudgetDetail=45; pennants.push(m); }
     }
     // a stretch of skyrail track overhead, running out past the boundary
     for (let k = 0; k < 7; k++) {
@@ -715,6 +739,19 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
     }
   }
 
+  // Neighborhood wayfinding. Sidewalk clearance and quest endpoints stay untouched.
+  const markers = [[-21.2,8.2,.22,8],[-13.9,-19.2,.26,9],[33,-16.7,.1,10],
+    [-34,-23.7,1.42,11],[20.4,23.1,-.21,12],[54.7,-2.7,-1.2,13],[26.3,51.2,-.06,14]];
+  for (let i=0;i<markers.length;i++) {
+    const [x,z,angle,sign]=markers[i];
+    if(pathDist(x,z)>2 && heightAt(x,z)<.1 && !colliders.some(c=>{
+      const dx=x-c.x,dz=z-c.z;
+      if(c.r)return Math.hypot(dx,dz)<c.r+.50;
+      const u=dx*(c.c??1)-dz*(c.s??0),v=dx*(c.s??0)+dz*(c.c??1);
+      return Math.abs(u)<c.hx+.5&&Math.abs(v)<c.hz+.5;
+    })) routePost(B,x,z,angle,sign,i);
+  }
+
   /* ---------------- NPC placeholder anchors (design/npcs.json; not interactive yet) ---------------- */
   const anchors = [];
   const story = new Set(["lumi", "kaizen", "cipher", "kage", "scribe"]);
@@ -748,7 +785,7 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
       const shaftGeo = new THREE.ConeGeometry(1.3, 4.2, 16, 1, true); shaftGeo.translate(0, -2.1, 0); owned.push(shaftGeo);
       const sh = new THREE.InstancedMesh(shaftGeo, shaftMat, list.length);
       list.forEach(([x, z], i) => { d.position.set(x, 4.3, z); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); d.updateMatrix(); sh.setMatrixAt(i, d.matrix); });
-      root.add(sh);
+      root.add(sh); sh.userData.fgBudgetDetail=40;
     }
   }
   // cables
@@ -772,7 +809,7 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vFade;").replace("#include <project_vertex>", "#include <project_vertex>\nvFade = smoothstep(2.5, 6.0, -mvPosition.z);");
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vFade;").replace("#include <premultiplied_alpha_fragment>", "gl_FragColor.a *= vFade;\n#include <premultiplied_alpha_fragment>");
     };
-    const pts = new THREE.Points(g, m); pts.frustumCulled = false; root.add(pts); owned.push(g, m);
+    const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.userData.fgBudgetDetail=18; root.add(pts); owned.push(g, m);
     particleSystems.push((dt, t) => { for (let i = 0; i < n; i++) { const a = ((t + ph[i]) % life) / life; pos[i * 3] = org[i * 3] + Math.sin(t * 0.7 + i) * 0.3 * a + speed[0] * a; pos[i * 3 + 1] = org[i * 3 + 1] + speed[1] * a; pos[i * 3 + 2] = org[i * 3 + 2] + Math.cos(t * 0.6 + i) * 0.3 * a + speed[2] * a; } g.attributes.position.needsUpdate = true; m.opacity = opacity; });
     return pts;
   }
@@ -812,7 +849,7 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
     S.acc("sky").c = colors;
     const skyMat = new THREE.MeshBasicMaterial({ map: M.facade1.emissiveMap, color: "#ffffff", vertexColors: true, fog: false });
     skyMat.onBeforeCompile = (sh) => {
-      sh.uniforms.uHaze = { value: new THREE.Color("#2a1240") };
+      sh.uniforms.uHaze = { value: new THREE.Color("#262847") };
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vH;").replace("#include <project_vertex>", "#include <project_vertex>\nvH = (modelMatrix * vec4(transformed,1.0)).y;");
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uHaze; varying float vH;")
         .replace("#include <color_fragment>", `float hz = vColor.r; vec3 baseC = vec3(0.035, 0.025, 0.07) + diffuseColor.rgb * 0.9;
@@ -831,7 +868,7 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
   let env = null;
   {
     const envScene = new THREE.Scene();
-    const s2 = createSky(THREE, { radius: 50 }); envScene.add(s2.mesh);
+    const s2 = createSky(THREE, { radius: 50, compact:true }); envScene.add(s2.mesh);
     const cols = ["#ff3fb0", "#2fe6ff", "#a64dff", "#ffb03a"];
     for (let i = 0; i < 26; i++) {
       const a = i / 26 * Math.PI * 2, h = 6 + rand() * 14;

@@ -1,3 +1,5 @@
+import { createTexturedHair, makeHairRamp, TEXTURED_HAIR_STYLES } from "./hairforms.js";
+
 export const CUSTOM_STORAGE_KEY = "fractured-grid-custom-look";
 
 export const DEFAULT_CUSTOM_LOOK = Object.freeze({
@@ -135,6 +137,7 @@ function makeMaterials(THREE, gradient) {
 
   return {
     hair: make("#ffffff"),
+    hairForm: make("#ffffff", { vertexColors: true, gradientMap: makeHairRamp(THREE) }),
     hairShade: make("#bbc0cc"),
     brows: make("#332820"),
     skin: make("#ffffff"),
@@ -375,22 +378,13 @@ function buildHair(root, style) {
   const group = root.userData.headGroup;
   const m = root.userData.materials;
   removeChildren(group);
+  if (TEXTURED_HAIR_STYLES.has(style)) {
+    group.add(createTexturedHair(THREE, style, m.hairForm, m.accent));
+    return;
+  }
 
   const add = (x, y, z, sx, sy, sz, material = m.hair, segments = 16, outlined = true) =>
     addHairEllipsoid(root, group, material, [x, y, z], [sx, sy, sz], segments, outlined);
-
-  const strand = (start, end, radius, material = m.hair, segments = 8, outlined = false) => {
-    const a = new THREE.Vector3(...start);
-    const b = new THREE.Vector3(...end);
-    const axis = new THREE.Vector3().subVectors(b, a);
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.78, radius, axis.length(), segments), material);
-    mesh.position.copy(a).add(b).multiplyScalar(0.5);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize());
-    mesh.castShadow = true;
-    group.add(mesh);
-    if (outlined) addHairOutline(root, mesh);
-    return mesh;
-  };
 
   const coneLock = (x, y, z, radius, height, angle = 0, material = m.hair) => {
     const lock = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 9), material);
@@ -411,167 +405,6 @@ function buildHair(root, style) {
     coneLock(-0.025, 2.18, 0.13, 0.065, 0.17, 0.12, m.hairShade);
     coneLock(0.075, 2.19, 0.11, 0.06, 0.16, -0.27);
   };
-
-  const occludesFace = (px, py, pz, r = 0.04) => {
-    /* Eyes, nose, mouth, and cheeks sit around (0, 2.045, 0.16). Never let hair enter that volume. */
-    if (py - r < 2.24 && pz + r > 0.04 && Math.abs(px) < 0.20 + r) return true;
-    const dx = px / (0.22 + r);
-    const dy = (py - 2.045) / (0.28 + r);
-    const dz = pz / (0.20 + r);
-    return dx * dx + dy * dy + dz * dz < 1 && pz + r > 0.02 && py - r < 2.26;
-  };
-
-  const coilField = (centerX, centerY, centerZ, rx, ry, rz, count, seed = 0, radius = 0.037, shaded = true) => {
-    for (let index = 0; index < count; index += 1) {
-      const u = (index + 0.5) / count;
-      const y = 1 - 2 * u;
-      const radial = Math.sqrt(Math.max(0, 1 - y * y));
-      const angle = index * 2.399963 + seed;
-      const x = Math.cos(angle) * radial;
-      const z = Math.sin(angle) * radial;
-      const px = centerX + x * rx;
-      const py = centerY + y * ry;
-      const pz = centerZ + z * rz;
-      const pr = radius * (0.88 + (index % 4) * 0.06);
-      if (occludesFace(px, py, pz, Math.max(pr, radius))) continue;
-      add(
-        px,
-        py,
-        pz,
-        pr,
-        radius,
-        radius * (0.82 + (index % 3) * 0.07),
-        shaded && index % 5 === 0 ? m.hairShade : m.hair,
-        12,
-        false
-      );
-    }
-  };
-
-  if (style === "afro" || style === "twa") {
-    const isAfro = style === "afro";
-    cap(isAfro ? 0.22 : 0.20, isAfro ? 0.11 : 0.10, isAfro ? 0.18 : 0.17);
-    if (isAfro) {
-      /* Solid shaded core so jet-black afro reads as a lush silhouette, not sparse dots. */
-      add(0, 2.36, -0.08, 0.30, 0.25, 0.22, m.hairShade, 24, true);
-      coilField(0, 2.34, -0.05, 0.34, 0.26, 0.26, 90, 0.4, 0.048);
-    } else {
-      add(0, 2.30, -0.06, 0.18, 0.14, 0.16, m.hairShade, 20, true);
-      coilField(0, 2.30, -0.05, 0.22, 0.15, 0.19, 52, 0.4, 0.030);
-    }
-    return;
-  }
-
-  if (style === "afro-puff" || style === "two-puffs") {
-    cap(0.205, 0.1, 0.18);
-    const positions = style === "afro-puff"
-      ? [[0, 2.50, -0.03, 0.24, 0.22, 0.22]]
-      : [[-0.22, 2.42, -0.03, 0.19, 0.19, 0.18], [0.22, 2.42, -0.03, 0.19, 0.19, 0.18]];
-    for (let p = 0; p < positions.length; p += 1) {
-      const [cx, cy, cz, rx, ry, rz] = positions[p];
-      /* Outlined hair core is the silhouette; coils sit on the surface so gaps never show background. */
-      add(cx, cy, cz, rx, ry, rz, m.hair, 22, true);
-      coilField(cx, cy, cz, rx * 0.95, ry * 0.95, rz * 0.95, 80, p * 1.7, 0.045, false);
-      const bandY = style === "afro-puff" ? 2.30 : 2.28;
-      add(cx, bandY, -0.01, 0.105, 0.035, 0.105, m.accent, 16, true);
-    }
-    return;
-  }
-
-  if (style === "curly") {
-    cap();
-    fringe();
-    for (const side of [-1, 1]) {
-      for (let row = 0; row < 5; row += 1) {
-        const y = 2.18 - row * 0.105;
-        const x = side * (0.18 + (row > 2 ? 0.015 : 0));
-        add(x, y, 0.015, 0.075, 0.09, 0.09, row % 2 ? m.hair : m.hairShade, 14, true);
-        add(x + side * 0.035, y - 0.04, 0.02, 0.035, 0.038, 0.04, m.hair, 12, false);
-      }
-    }
-    for (let i = 0; i < 5; i += 1) {
-      add(-0.16 + i * 0.08, 1.88 + (i % 2) * 0.035, 0.025, 0.045, 0.07, 0.055, i % 2 ? m.hairShade : m.hair, 12, false);
-    }
-    return;
-  }
-
-  if (style === "locs" || style === "box-braids") {
-    cap(0.21, 0.1, 0.18);
-    if (style === "locs") fringe();
-    const isLocs = style === "locs";
-    const width = isLocs ? 0.026 : 0.019;
-    const roots = [];
-
-    const hang = (x0, y0, z0, x1, y1, z1, material) => {
-      /* Front-facing strands must stay outside the face; back strands stay behind the head. */
-      if (z0 > -0.04 && Math.abs(x0) < 0.155) return;
-      if (z1 > -0.04 && Math.abs(x1) < 0.16) {
-        x1 = Math.sign(x1 || x0 || 1) * 0.18;
-      }
-      if (z0 <= -0.05 && z1 > -0.05) z1 = -0.06;
-      strand([x0, y0, z0], [x1, y1, z1], width, material, 7, false);
-      add(x1, y1, z1, width * 0.78, width * 0.85, width * 0.78, m.hair, 10, false);
-      roots.push([x0, y0, z0]);
-    };
-
-    const frontXs = isLocs
-      ? [-0.23, -0.185, 0.185, 0.23]
-      : [-0.25, -0.21, -0.175, 0.175, 0.21, 0.25];
-    for (let i = 0; i < frontXs.length; i += 1) {
-      const x = frontXs[i];
-      const variation = (i % 5) * 0.045;
-      const length = (isLocs ? 0.62 : 0.78) + variation;
-      const xEnd = Math.sign(x) * Math.max(Math.abs(x), 0.18);
-      hang(x, 2.28, 0.05, xEnd, 2.28 - length, -0.02, i % 6 === 0 ? m.hairShade : m.hair);
-    }
-
-    const midXs = isLocs ? [-0.20, 0.20] : [-0.22, -0.18, 0.18, 0.22];
-    for (const x of midXs) {
-      const length = isLocs ? 0.64 : 0.80;
-      const xEnd = Math.sign(x) * (Math.abs(x) + 0.02);
-      hang(x, 2.26, -0.02, xEnd, 2.26 - length, -0.05, m.hair);
-    }
-
-    const backCols = isLocs ? 7 : 8;
-    const backRows = isLocs ? 2 : 3;
-    for (let row = 0; row < backRows; row += 1) {
-      for (let column = 0; column < backCols; column += 1) {
-        const x = (column / (backCols - 1) - 0.5) * 0.36;
-        const yStart = 2.27 - row * 0.03;
-        const z = -0.08 - row * 0.055;
-        const variation = ((column * 7 + row * 3) % 5) * 0.045;
-        const length = (isLocs ? 0.62 : 0.78) + variation;
-        const sideShift = isLocs ? ((column % 3) - 1) * 0.03 : Math.sign(x || 1) * 0.01;
-        hang(x, yStart, z, x + sideShift, yStart - length, z - 0.02, column % 6 === 0 ? m.hairShade : m.hair);
-      }
-    }
-
-    if (!isLocs) {
-      for (const [x, y, z] of roots) {
-        add(x, y, z, 0.012, 0.012, 0.012, m.hairShade, 8, false);
-      }
-    }
-    return;
-  }
-
-  if (style === "cornrows") {
-    cap(0.21, 0.105, 0.19);
-    const rowCount = 7;
-    for (let row = 0; row < rowCount; row += 1) {
-      const x = (row / (rowCount - 1) - 0.5) * 0.30;
-      for (let segment = 0; segment < 6; segment += 1) {
-        const z = 0.10 - segment * 0.058;
-        const front = segment < 2;
-        const y = (front ? 2.325 : 2.305) - Math.abs(x) * 0.14 + segment * 0.003;
-        add(x, y, z, 0.027, front ? 0.042 : 0.032, 0.052, front || segment % 2 ? m.hair : m.hairShade, 12, false);
-      }
-    }
-    for (const side of [-1, 0, 1]) {
-      add(side * 0.09, 2.10, -0.22, 0.045, 0.10, 0.05, side === 0 ? m.hair : m.hairShade, 14, true);
-      add(side * 0.10, 1.94, -0.23, 0.038, 0.10, 0.045, m.hair, 12, true);
-    }
-    return;
-  }
 
   if (style === "ponytail") {
     cap();
@@ -753,7 +586,7 @@ export function createProceduralHair(figure, style) {
   const previous = figure.userData.look?.hairstyle;
   buildHair(figure, style);
   const clone = figure.userData.headGroup.clone(true);
-  clone.traverse(o => { if (o.isMesh) o.material = o.material.clone(); });
+  clone.traverse(o => { if (o.isMesh) { o.geometry = o.geometry.clone(); o.material = o.material.clone(); } });
   if (previous && previous !== style) buildHair(figure, previous);
   return clone;
 }
@@ -765,6 +598,7 @@ export function applyCustomLook(figure, lookInput) {
   const THREE = figure.userData.THREE;
 
   m.hair.color.set(look.hairColor);
+  m.hairForm.color.set(look.hairColor);
   m.hairShade.color.set(look.hairColor);
   m.hairShade.color.offsetHSL(0, -0.08, -0.16);
   m.brows.color.set(derivedBrowColor(THREE, look.hairColor, look.skinTone));

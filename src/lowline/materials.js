@@ -1,15 +1,15 @@
 /* Shared Lowline materials: toon (stepped) shading for everything solid, plus a soft cool rim light
    injected into MeshToonMaterial, unlit neon for signage/trim (feeds the bloom pass). */
-import { facadeTextures, shopTextures, signAtlas, glowTexture, chalkTexture, runeCircle } from "./textures.js";
+import { facadeTextures, shopTextures, signAtlas, wayfindingTexture, glowTexture, chalkTexture, runeCircle } from "./textures.js";
 
 export function makeMaterials(THREE, toonGradient) {
-  const rimColor = { value: new THREE.Color("#6f7dff") };
+  const rimColor = { value: new THREE.Color("#6e9bd8") };
   const withRim = (m, strength = 0.55) => {
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uRim = rimColor; sh.uniforms.uRimK = { value: strength };
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\nuniform vec3 uRim; uniform float uRimK;")
-        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n{ vec3 vd = normalize(vViewPosition); float r = 1.0 - clamp(dot(normal, vd), 0.0, 1.0); totalEmissiveRadiance += uRim * uRimK * pow(r, 3.0); }");
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n{ vec3 vd = normalize(vViewPosition); float r = 1.0 - clamp(dot(normal, vd), 0.0, 1.0); float facing = smoothstep(-0.55, 0.65, normal.y); totalEmissiveRadiance += uRim * uRimK * r * r * (0.22 + 0.78 * facing) * smoothstep(0.2, 0.92, r); }");
     };
     m.customProgramCacheKey = () => "rim" + strength;
     return m;
@@ -22,6 +22,7 @@ export function makeMaterials(THREE, toonGradient) {
   const shop = shopTextures(THREE);
   const signs = signAtlas(THREE);
   const glow = glowTexture(THREE);
+  const wayfinding = wayfindingTexture(THREE);
   const facade = (t, color) => toon(color, { map: t.map, emissive: "#ffffff", emissiveMap: t.emissive, emissiveIntensity: 1.0 }, 0.35);
   const M = {
     facade1: facade(f1, "#b9b0d8"), facade2: facade(f2, "#aab6dd"), facade3: facade(f3, "#d0aac0"),
@@ -35,6 +36,7 @@ export function makeMaterials(THREE, toonGradient) {
     trunk: toon("#3a2630"), soil: toon("#1d1420"),
     neonPink: neon("#ff3fb0"), neonCyan: neon("#2fe6ff"), dimCyan: neon("#2fe6ff", 1.25), neonAmber: neon("#ffb03a"), neonViolet: neon("#a64dff"), neonWhite: neon("#e8f0ff", 2.6), neonRed: neon("#ff3a4f", 1.6),
     warm: neon("#ffbe6b", 2.4), dimAmber: neon("#ff9a3a", 1.0),
+    wayfinding: new THREE.MeshBasicMaterial({map:wayfinding,color:new THREE.Color(1.2,1.2,1.2)}),
     sign: new THREE.MeshBasicMaterial({ map: signs, color: new THREE.Color(1.7, 1.7, 1.7) }),
     glassBlack: new THREE.MeshStandardMaterial({ color: "#07060b", metalness: 0.9, roughness: 0.08, envMapIntensity: 1.6 }),
     chalk: toon("#ffffff", { map: chalkTexture(THREE), emissive: "#ffffff", emissiveMap: null, emissiveIntensity: 0 }, 0.3),

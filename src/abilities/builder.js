@@ -20,7 +20,7 @@ export function mountBuilder({ preview, onConfirm }) {
   const panel = document.createElement("div"); panel.className = "ability-panel"; body.append(panel);
   const tabs = document.createElement("div"); tabs.className = "ability-tabs"; tabs.style.cssText = "display:flex;gap:6px";
   document.querySelector(".editor-header").prepend(tabs);
-  let draft = blank(), tab = "Look", hintText = "";
+  let draft = blank(), tab = "Look", hintText = "", toastTimer = 0;
 
   function button(parent, text, fn, cls = "") {
     const b = document.createElement("button"); b.type = "button"; b.className = ("choice-button " + cls).trim(); b.textContent = text; b.style.minHeight = "44px"; b.onclick = fn; parent.append(b); return b;
@@ -47,6 +47,24 @@ export function mountBuilder({ preview, onConfirm }) {
     if (desc && chosen) { const d = document.createElement("div"); d.className = "ability-desc"; d.style.cssText = "font-size:11px;opacity:.7;padding:0 2px 2px"; d.textContent = desc(chosen); wrap.append(d); }
     panel.append(wrap);
   }
+  function previewButton(parent, value) {
+    const group = document.createElement("div");
+    group.style.cssText = "display:flex;align-items:center;gap:9px;margin:2px 0 8px";
+    const result = document.createElement("span");
+    result.setAttribute("role", "status");
+    result.style.cssText = "font-size:11px;line-height:1.2;color:#a9eceb";
+    result.textContent = "Plays on the character stage";
+    const b = button(group, "Preview", () => {
+      const a = value();
+      preview(a);
+      clearTimeout(toastTimer);
+      result.textContent = "Playing " + label(a.form) + "…";
+      toastTimer = setTimeout(() => { result.textContent = "Preview again anytime"; }, 1850);
+    });
+    b.dataset.act = "preview";
+    group.append(result);
+    parent.append(group);
+  }
   const line = (txt, cls = "", tag = "p") => { const p = document.createElement(tag); p.className = cls; p.style.cssText = "margin:6px 0;font-size:12px;line-height:1.35"; p.textContent = txt; panel.append(p); return p; };
 
   function render() {
@@ -57,10 +75,11 @@ export function mountBuilder({ preview, onConfirm }) {
       const a = state.abilities.a1;
       line(`${a.name} · Tier ${state.tiers.a1 === 2 ? "II" : "I"} · ${label(a.source)} / ${label(a.form)}${a.modifier !== "none" ? " / " + label(a.modifier) : ""}`, "ability-summary");
       line("Costs: " + a.costs.map((c) => label(c.id) + " L" + c.level + (state.eased.a1.includes(c.id) ? " (eased)" : "")).join(", "), "ability-costs");
-      const pv = button(panel, "Preview", () => preview(a)); pv.dataset.act = "preview";
+      previewButton(panel, () => a);
       body.scrollTop = keep; return;
     }
     if (hintText) { const h = line(hintText, "ability-hint"); h.style.cssText += ";color:#ffd27f;font-weight:700"; }
+    previewButton(panel, () => draft);
     const form = FORMS.find((f) => f.id === draft.form);
     row("source", "Source", SOURCES, (x) => draft.source === x.id, (x) => { draft.source = x.id; draft.tint = x.tint; }, (x) => `${label(x.id)} ·${x.pts}`, (x) => DESC[x.id]);
     row("form", "Form", FORMS, (x) => draft.form === x.id, (x) => { draft.form = x.id; if (!x.allows.includes(draft.modifier)) draft.modifier = "none"; }, (x) => `${label(x.id)} ·${x.pts}`, (x) => DESC[x.id]);
@@ -90,7 +109,6 @@ export function mountBuilder({ preview, onConfirm }) {
     const note = line(`Power ${"▮".repeat(b.power)} ${b.power} · cost points ${b.cost} / ${b.needed} needed ${b.valid ? "✓ ready" : draft.costs.length ? "· pick a heavier cost" : "· pick a cost"}`, "ability-budget");
     note.dataset.valid = String(b.valid);
     const act = document.createElement("div"); act.style.cssText = "display:flex;gap:8px;flex-wrap:wrap"; panel.append(act);
-    const pv = button(act, "Preview", () => preview(draft)); pv.dataset.act = "preview";
     const ok = button(act, "Confirm starting ability", () => { if (setBuild(draft)) { onConfirm(); render(); } }); ok.dataset.act = "confirm"; ok.disabled = !b.valid;
     body.scrollTop = keep;
   }

@@ -1,3 +1,4 @@
+import { mountCompanions, COMPANION_QUEST } from "./companions/index.js";
 import * as abilities from "./abilities/save.js";
 import {mountBuilder} from "./abilities/builder.js";
 import {createVfx} from "./abilities/vfx.js";
@@ -428,6 +429,8 @@ const quests = createQuests({ scene, THREE, ui: { hud: worldHud }, onEvent: rout
 const combat = createCombat({ scene, THREE, camera, player: characterRoot, canvas, toonGradient,
   collides: world.collides, setFacing: world.setFacing, ui: { backButton: settingsButton }, onEvent: routeEvent, bounds: 68, respawn:{x:2.6,z:3.1}, roomOf:()=>world.room||null,
   animator: () => (selectedCharacter === "kaizen" ? kaizenVrm : selectedCharacter === "create" ? customVrm : echoVrm)?.userData.vrmController });
+const companions = mountCompanions({THREE, scene, world, quests, player: characterRoot, toonGradient});
+window.__companions = companions;
 onQuestStart(({ title }) => {
   worldHint.textContent = "New quest: " + title;
   worldHint.classList.remove("fade");
@@ -451,14 +454,14 @@ enterButton.addEventListener("click", async () => {
   if (customVrm) customVrm.visible = figure === customVrm;
   worldCharacter.textContent = characterName;
   bodyElement.classList.add("world-mode");
-  await Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order","listening_wall","knowledge_shared","heat_of_the_hunt","not_alone","permission_to_leave","i_chose"].map(id=>quests.load("./src/quests/"+id+".json")));
+  await Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order","listening_wall","knowledge_shared","heat_of_the_hunt","not_alone","permission_to_leave","i_chose", COMPANION_QUEST].map(id=>quests.load("./src/quests/"+id+".json")));
   world.enter({ figure, characterName });
   lastCombatRoom=world.room;
   refreshAbilities();
   combat.setCheckpoint({x:2.6,z:3.1},null); syncDifficulty();
   combat.setActive(true);
   quests.setActive(true);
-  Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order","listening_wall","knowledge_shared","heat_of_the_hunt","not_alone","permission_to_leave","i_chose"].map(id=>quests.load("./src/quests/"+id+".json"))).then(([def]) => {
+  Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order","listening_wall","knowledge_shared","heat_of_the_hunt","not_alone","permission_to_leave","i_chose", COMPANION_QUEST].map(id=>quests.load("./src/quests/"+id+".json"))).then(([def]) => {
     refreshAbilities();
     syncStoryFlags(def, quests.getState());
     queueResumeSpawn(def, quests.getState());
@@ -474,11 +477,13 @@ function leaveWorld() {
   if (world.isActive()) world.exit();
   combat.setActive(false);
   quests.setActive(false);
+  companions.leave();
   pendingSpawn = null;
   bodyElement.classList.remove("world-mode");
   setSettingsOpen(false);
 }
 function wipeCharacterAndReturn() {
+ companions.clear();
  abilities.clear();builder.reset();
   try {
     localStorage.removeItem("fractured-grid-selected-character");
@@ -575,10 +580,11 @@ function animate() {
       lastCombatRoom=roomNow;
     }
     const busy = world.story.busy();
-    combat.setPaused(busy);
+    combat.setPaused(busy || companions.editing);
     if (!busy) flushSpawn();
     combat.update(delta, time);
     quests.update(delta, characterRoot.position);
+    companions.update(delta, time);
   } else {
     if (currentVrm && vrmWrapper?.visible) currentVrm.update(delta);
     const visibleFigure = currentFigure();

@@ -25,6 +25,7 @@ export function createEnemyArt(T, own, gradient) {
   const lathe=(p)=>own(new T.LatheGeometry(p.map(([x,y])=>new T.Vector2(x,y)),16));
   const torso=lathe([[0,-.35],[.17,-.35],[.20,-.22],[.29,.16],[.27,.29],[.12,.36],[0,.36]]);
   const coat=lathe([[0,-.85],[.42,-.85],[.39,-.72],[.22,-.25],[.18,.05],[.26,.30],[0,.34]]);
+  const facet=own(new T.BoxGeometry(1,1,1));
   const ring=own(new T.TorusGeometry(1,.045,6,32));
   const materials=new Map();
   function material(color,emissive,intensity){
@@ -49,6 +50,17 @@ export function createEnemyArt(T, own, gradient) {
       mesh(torso,body,0,.12,0,1,1,.65);mesh(sphere,body,0,.66,0,.135,.18,.145);
       if(!boss){mesh(sphere,eyeMat,0,.69,.105,.125,.047,.065,core,false);mesh(sphere,accent,0,.22,.18,.105,.055,.025,core,false);mesh(sphere,eyeMat,0,.22,.205,.042,.042,.018,core,false);}
       else mesh(coat,body,0,-.02,0,1,1,.7);
+      if(heavy){
+        for(const s of [-1,1]) mesh(facet,accent,s*.323,.375,.027,.28,.175,.28,core,false).rotation.z=-s*.19;
+        mesh(facet,eyeMat,0,.688,.168,.198,.025,.023,core,false);
+      }
+      if(boss){
+        for(const s of [-1,1]){
+          mesh(facet,accent,s*.053,.667,.124,.085,.175,.07,core,false).rotation.z=s*.16;
+          mesh(facet,eyeMat,s*.049,.706,.164,.062,.01,.018,core,false).rotation.z=s*.16;
+        }
+        mesh(ring,accent,0,.77,-.085,.188,.188,.188,core,false);
+      }
       for(const side of [-1,1]){
         const x=side*(heavy?.32:.27);mesh(sphere,body,x,.32,0,heavy?.19:.13,.15,.15);
         const arm=mesh(capsule,body,x*1.14,.03,0,.13,.25,.13);arm.rotation.z=side*.17;
@@ -110,8 +122,8 @@ export function createEnemyArt(T, own, gradient) {
     const id=g.getImageData(0,0,w,h),d=id.data;
     for(let i=0;i<d.length;i+=4){
       const l=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)/255;
-      const v=mode==="dark"?(24+l*64):(mode==="coat"?(26+l*64):(150+l*105));
-      const tr=mode==="dark"?.95:mode==="coat"?.95:.97,tb=mode==="dark"?1.12:mode==="coat"?1.18:1.06;
+      const v=mode==="dark"?(24+l*64):mode==="redactor"?(24+l*41):(33+l*47);
+      const tr=mode==="redactor"?.89:.95,tb=mode==="redactor"?1.24:1.12;
       d[i]=Math.min(255,v*tr);d[i+1]=Math.min(255,v);d[i+2]=Math.min(255,v*tb);
     }
     g.putImageData(id,0,0);
@@ -132,13 +144,13 @@ export function createEnemyArt(T, own, gradient) {
           const n=(src.name||"")+" "+(o.name||"");
           /* Keep the VRoid texture detail (folds, seams, shading) but push it to a black-glass / porcelain-white value range; flat colours looked like mannequins. */
           if(kind==="trooper"||kind==="enforcer"||kind==="scout"||kind==="redactor"){
-            const mode="dark";
+            const mode=kind==="redactor"?"redactor":kind==="enforcer"?"enforcer":"dark";
             if(/hair|face|eye|brow|lash|mouth/i.test(n)){m.color?.set("#1a1d2c");}
             else{
               m.color?.set("#ffffff");
-              if(m.map?.image)m.map=tintedTexture(m.map,mode);else m.color?.set(mode==="dark"?"#3d4666":"#d6dbec");
+              if(m.map?.image)m.map=tintedTexture(m.map,mode);else m.color?.set(mode==="redactor"?"#303651":"#3d4666");
               if(m.shadeMultiplyTexture?.image)m.shadeMultiplyTexture=tintedTexture(m.shadeMultiplyTexture,mode);
-              if(m.shadeColorFactor)m.shadeColorFactor.set(mode==="dark"?"#9aa3c4":"#b8c2e4");
+              if(m.shadeColorFactor)m.shadeColorFactor.set(mode==="redactor"?"#8998bf":"#9aa3c4");
             }
           }
           if(/hair|face/i.test(n)&&(kind!=="civilian"))o.visible=false;
@@ -152,7 +164,7 @@ export function createEnemyArt(T, own, gradient) {
       const armorKind=kind==="trooper"||kind==="enforcer"||kind==="scout"||kind==="redactor"?kind:null;
       const clipNames=["idle","patrol","chase","strike","enforcerStrike","stunned","dying","windup"];
       const loadedClips=await Promise.all(clipNames.map(loadClip));
-      if(!live.has(art)) { armor?.dispose?.();mats.forEach(m=>m.dispose());return; }
+      if(!live.has(art)) { mats.forEach(m=>m.dispose());return; }
       const norm=new Map();scene.traverse(o=>{if(/^Normalized_/.test(o.name))norm.set(o.name,o);});
       const proxy={scene,humanoid:{getNormalizedBoneNode:n=>{const b=base.humanoid.getNormalizedBoneNode(n);return b?norm.get(b.name):null;},normalizedRestPose:base.humanoid.normalizedRestPose},meta:base.meta};
       let armor=null;
@@ -171,7 +183,7 @@ export function createEnemyArt(T, own, gradient) {
       /* 24b: combat floats the enemy group at def.hover (procedural bodies are centred on it). A VRM body stands on its feet, so drop it to the ground. */
       root.position.y=-(art.hoverY||0)/(art.body3d.scale.y||1);
       art.body3d.add(root);art.parts.core.visible=false;art.vrm={scene,root,base,mats,outlineMats};art.mats.eyeMat=armor?.eyeMat||art.mats.eyeMat;art.mixer=mixer;art.actions=actions;art.armor=armor;art.mode="vrm";
-      art.setState?.("idle");mixer.update(0);art.applyPose();
+      art.setState?.(art.animationState || "idle");mixer.update(0);art.applyPose();
       /* Keep the body root free of animation root motion; logical x/z stays authoritative. */
     }).catch(e=>{console.warn("Enemy VRM clone failed",url,e);if(!failed.includes(url))failed.push(url);});
   }
@@ -179,6 +191,7 @@ export function createEnemyArt(T, own, gradient) {
     const kind=id==="dominion_enforcer"?"enforcer":id==="the_redactor"?"redactor":id==="erasure_scout"?"scout":id.startsWith("dominion_")?"trooper":null;
     const art=(builders[id]||(d=>build(d,d.humanoid?"trooper":"survey")))(def);
     art.setState=(state)=>{
+      art.animationState=state;
       if(!art.mixer)return;
       const name=state==="windup"?"windup":state==="strike"?(kind==="enforcer"?"enforcerStrike":"strike"):state==="stunned"?"stunned":state==="dying"?"dying":state==="chase"?"chase":state==="patrol"?"patrol":"idle";
       const next=art.actions[name];if(!next)return;
@@ -195,6 +208,7 @@ export function createEnemyArt(T, own, gradient) {
       if(art.vrm?.outlineMats){const on=hiq&&!matchMedia("(pointer:coarse)").matches;for(const m of art.vrm.outlineMats)if(m.visible!==on)m.visible=on;}
       if(art.vrm?.root){const on=dist<limit&&allowed;art.vrm.root.visible=on;art.parts.core.visible=!on;if(kind==="scout"){art.parts.bladeL.visible=art.parts.bladeR.visible=art.parts.halo.visible=!on;}}
       if(art.mixer&&dist<limit&&allowed){
+        art.armor?.tick?.(dt,hiq,art.animationState);
         const q=window.__postfx||{},step=dist>25?2:q.quality==="low"?2:1;
         art._tick=(art._tick||0)+1;if(art._tick%step===0){art.mixer.update(dt*step);art.applyPose?.();}
       }

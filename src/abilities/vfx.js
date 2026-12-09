@@ -1,147 +1,371 @@
-/* Session 25: form visuals for built abilities. Shared geometry, one additive material per effect (disposed when it ends).
-   createVfx({ THREE, scene }) -> { play(form, o), tick(dt), clear(), dispose() }
-   o = { x, z, fx, fz (facing), tint, r (radius), life (s), y }
-   Returns a handle { end(), move(x,z), len(l) } for the forms that the mechanics drive (projectile, beam, trap). */
-export function createVfx({ THREE, scene }) {
+/* Shared combat and creator ability art. No new textures or models.
+   Every effect uses shared geometry; all motes share one streaming draw call. */
+const TINT = "#7fd8ff", WHITE = "#eaf9ff";
+const mobile = () => globalThis.matchMedia?.("(pointer: coarse)")?.matches || false;
+const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches || false;
+const fadeOut = (k, start = 0) => Math.max(0, (1 - k) / (1 - start));
+
+export function createVfx({ THREE: T, scene }) {
+  const low = mobile();
   const G = {
-    sph: new THREE.SphereGeometry(1, 16, 12),
-    ring: new THREE.RingGeometry(0.88, 1, 48),
-    disc: new THREE.CircleGeometry(1, 40),
-    box: new THREE.BoxGeometry(1, 1, 1),
-    cap: new THREE.CapsuleGeometry(0.26, 0.9, 4, 10),
-    wall: new THREE.CylinderGeometry(1, 1, 1, 36, 1, true),
-    tor: new THREE.TorusGeometry(1, 0.05, 6, 44),
-    cone: new THREE.ConeGeometry(0.5, 1, 5)
+    core: new T.SphereGeometry(1, 10, 7), bubble: new T.SphereGeometry(1, 18, 12),
+    rim: new T.RingGeometry(.91, 1, 36), sigil: new T.RingGeometry(.82, 1, 6),
+    torus: new T.TorusGeometry(1, .039, 5, 28), helix: new T.TorusGeometry(1, .028, 4, 22, Math.PI * 1.38),
+    silhouette: new T.CapsuleGeometry(.25, .86, 3, 8),
+    spear: new T.ConeGeometry(1, 1, 8), cylinder: new T.CylinderGeometry(1, 1, 1, 8),
+    wall: new T.CylinderGeometry(1, 1, 1, 28, 1, true), crystal: new T.OctahedronGeometry(1),
   };
-  const items = [];
-  const mat = (c, o = 0.7) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const mesh = (g, c, o) => new THREE.Mesh(g, mat(c, o));
-  /* life <= 0 means "until end()" */
-  function add(obj, life, update, base = 1) {
-    obj.traverse?.((m) => { if (m.material) m.userData.base = m.material.opacity; });
+  const items = [], v = new T.Vector3(), up = new T.Vector3(0, 1, 0);
+  let demoing = false;
+  const mat = (color, opacity = .8) => new T.MeshBasicMaterial({
+    color, opacity, transparent: true, depthWrite: false, toneMapped: false,
+    blending: T.AdditiveBlending, side: T.DoubleSide, forceSinglePass: true,
+  });
+  const mesh = (geom, color, opacity) => new T.Mesh(geom, mat(color, opacity));
+  const alpha = (obj, value) => { obj.material.opacity = obj.userData.alpha * Math.max(0, value); };
+  const face = (fx, fz) => Math.atan2(fx, fz);
+
+  function createParticles() {
+    const limit = low ? 72 : 144, data = new Array(limit), geo = new T.BufferGeometry();
+    const attr = (name, n) => {
+      const b = new T.BufferAttribute(new Float32Array(limit * n), n).setUsage(T.DynamicDrawUsage);
+      geo.setAttribute(name, b); return b;
+    };
+    const pos = attr("position", 3), tint = attr("tint", 3), shape = attr("shape", 3);
+    const material = new T.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false,
+      vertexShader: `
+        attribute vec3 tint, shape;
+        varying vec3 vTint; varying float vAlpha, vAngle;
+        void main() {
+          vec4 view = modelViewMatrix * vec4(position, 1.);
+          gl_Position = projectionMatrix * view;
+          gl_PointSize = clamp(shape.x * 6. / max(.4, -view.z), 1., 18.);
+          vTint = tint; vAlpha = shape.y; vAngle = shape.z;
+        }`,
+      fragmentShader: `
+        varying vec3 vTint; varying float vAlpha, vAngle;
+        void main() {
+          vec2 p = gl_PointCoord * 2. - 1.;
+          p = mat2(cos(vAngle), -sin(vAngle), sin(vAngle), cos(vAngle)) * p;
+          float diamond = abs(p.x) * 1.75 + abs(p.y) * .72;
+          float glow = 1. - smoothstep(.15, .93, length(p));
+          float shard = 1. - smoothstep(.34, .9, diamond);
+          gl_FragColor = vec4(mix(vTint, vec3(1.), shard * .55), max(shard * .86, glow * .27) * vAlpha);
+          #include <colorspace_fragment>
+        }`,
+    });
+    const batch = new T.Points(geo, material); batch.name = "Ability sparks"; batch.frustumCulled = false;
+    batch.visible = false; batch.renderOrder = 3; scene.add(batch);
+    const color = new T.Color();
+    let count = 0, head = 0, seed = 8021;
+    const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+    function emit(x, y, z, tint, n, mode = "impact", fx = 0, fz = 1, scale = 1) {
+      color.set(tint);
+      const total = low ? Math.ceil(n * .57) : n;
+      for (let i = 0; i < total; i++) {
+        const p = data[head] ||= {};
+        head = (head + 1) % limit;
+        count = Math.min(limit, count + 1);
+        const a = rand() * 6.2832, speed = (.3 + rand() * 2.2) * scale;
+        Object.assign(p, {
+          x, y, z, r: color.r, g: color.g, b: color.b,
+          time: 0, life: (mode === "trail" ? .27 : .43) + rand() * .20,
+          size: (mode === "trail" ? 7 : 9) + rand() * 7,
+          dx: Math.cos(a) * speed - (mode === "trail" ? fx * 1.65 : 0),
+          dz: Math.sin(a) * speed - (mode === "trail" ? fz * 1.65 : 0),
+          dy: mode === "up" ? .8 + rand() * 1.35 : (mode === "trail" ? rand() * .5 - .1 : .6 + rand() * 2.5),
+          gravity: mode === "up" ? -0.3 : mode === "trail" ? 1.8 : 5.2, angle: rand() * 6.2832,
+        });
+      }
+    }
+    function tick(dt) {
+      let alive = 0;
+      for (let i = 0; i < count; i++) {
+        const p = data[i], t = p.time += dt;
+        if (t >= p.life) continue;
+        const left = 1 - t / p.life;
+        pos.setXYZ(alive, p.x + p.dx * t, p.y + p.dy * t - .5 * p.gravity * t * t, p.z + p.dz * t);
+        tint.setXYZ(alive, p.r, p.g, p.b);
+        shape.setXYZ(alive++, p.size * (.35 + left * .65), left * left, p.angle + t * 1.8);
+      }
+      geo.setDrawRange(0, alive);
+      if (alive) pos.needsUpdate = tint.needsUpdate = shape.needsUpdate = true;
+      else count = head = 0;
+      batch.visible = !!alive;
+    }
+    return { emit, tick, clear() { count = head = 0; batch.visible = false; }, dispose() { scene.remove(batch); geo.dispose(); material.dispose(); } };
+  }
+  const sparks = createParticles();
+
+  // Low carries at most five mesh draws and one particle draw per VFX scene.
+  // When several effects overlap, the newest take priority over old trails.
+  function applyBudget() {
+    let budget = low || globalThis.__postfx?.quality === "low" ? 5 : 9;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      if (!it.draws) continue;
+      it.obj.visible = it.draws <= budget;
+      if (it.obj.visible) budget -= it.draws;
+    }
+  }
+  function add(obj, lifetime, update, done) {
+    let draws = 0;
+    obj.traverse(o => { if (o.isMesh) { draws++; o.userData.alpha = o.material.opacity; o.renderOrder = 2; } });
     scene.add(obj);
-    const it = { obj, life: life || 1e9, max: life || 1e9, update, ended: false, base };
+    const it = { obj, draws, age: 0, life: lifetime ?? Infinity, update, done };
     items.push(it);
+    applyBudget();
     return it;
   }
-  function fade(it, k) { it.obj.traverse((m) => { if (m.material) m.material.opacity = (m.userData.base ?? 0.6) * Math.max(0, k); }); }
-  function handle(it) { return { end(d = 0.0001) { it.life = Math.min(it.life, d); }, it }; }
-  function flatRing(x, z, c, r0, r1, life, y = 0.07) {
-    const m = mesh(G.ring, c, 0.9); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z);
-    return add(m, life, (it, k) => { const r = r0 + (r1 - r0) * k; m.scale.setScalar(Math.max(0.01, r)); fade(it, 1 - k); });
+  function remove(it) {
+    scene.remove(it.obj);
+    it.obj.traverse(m => m.material?.dispose?.());
   }
-  const yawOf = (fx, fz) => Math.atan2(fx, fz);
+  function handle(it) {
+    return { end(d = .0001) { it.life = Math.min(it.life, it.age + d); }, it };
+  }
+  function ring(x, y, z, c, from, to, life, opacity = .77, geom = G.rim) {
+    const m = mesh(geom, c, opacity);
+    m.rotation.x = -Math.PI / 2; m.position.set(x, y + .035, z); m.scale.setScalar(from);
+    return add(m, life, (it,k) => {
+      m.scale.setScalar(from + (to - from) * Math.sin(k * Math.PI / 2));
+      alpha(m, (1 - k) ** 1.4);
+    });
+  }
+  function stretch(m, x1,y1,z1,x2,y2,z2,width) {
+    v.set(x2-x1, y2-y1, z2-z1);
+    const l = Math.max(.001, v.length());
+    m.position.set((x1+x2)/2,(y1+y2)/2,(z1+z2)/2);
+    m.scale.set(width,l,width);
+    if (l > .001) m.quaternion.setFromUnitVectors(up, v.divideScalar(l));
+  }
+  let impactCooldown = 0;
+  function impact(o = {}, strong = false) {
+    const { x=0, y=1, z=0, tint=TINT, r=1 } = o;
+    if (!strong && impactCooldown > 0) return;
+    impactCooldown = .065;
+    sparks.emit(x,y,z,tint,strong ? 22 : 11,"impact",0,1,r);
+    if (!strong) return; // crowded hits stay one shared draw call
+    const flash = mesh(G.crystal,WHITE,.79);
+    flash.position.set(x,y,z); flash.scale.setScalar(.12);
+    add(flash,.18,(i,k) => { flash.scale.setScalar((.16 + k * .43) * r); flash.rotation.y += .14; alpha(flash, fadeOut(k)); });
+  }
 
   function play(form, o = {}) {
-    const x = o.x ?? 0, z = o.z ?? 0, fx = o.fx ?? 0, fz = o.fz ?? 1, c = o.tint || "#7fd8ff", r = o.r || 1, y = o.y ?? 0;
-    const follow = o.follow; /* () => {x,z} */
+    const { x=0, z=0, fx=0, fz=1, tint:c=TINT, r=1, y=0, follow } = o;
+    const at = y + 1;
+    const upSparks = (n = 12, scale = .46) => sparks.emit(x,y+.13,z,c,n,"up",0,1,scale);
     switch (form) {
       case "projectile": {
-        const g = new THREE.Group();
-        const core = mesh(G.sph, "#ffffff", 0.95); core.scale.setScalar(0.2);
-        const halo = mesh(G.sph, c, 0.45); halo.scale.setScalar(0.42);
-        g.add(core, halo); g.position.set(x, y + 1, z);
-        const it = add(g, 0, (i) => { halo.scale.setScalar(0.4 + Math.sin(performance.now() / 60) * 0.06); });
-        const h = handle(it); let last = { x, z }, acc = 0;
-        h.move = (nx, nz) => {
-          g.position.set(nx, y + 1, nz); acc += Math.hypot(nx - last.x, nz - last.z); last = { x: nx, z: nz };
-          while (acc > 0.5) { acc -= 0.5; const t = mesh(G.sph, c, 0.55); t.scale.setScalar(0.17); t.position.set(nx, y + 1, nz); add(t, 0.35, (ti, k) => { t.scale.setScalar(0.17 * (1 - k)); fade(ti, 1 - k); }); }
+        const group = new T.Group(), core = mesh(G.core,WHITE,.95);
+        const flare = mesh(G.crystal,c,.69), trail = mesh(G.spear,c,.64);
+        core.scale.setScalar(.14); flare.scale.set(.30,.24,.30);
+        group.add(core,flare); group.position.set(x,at,z);
+        const shell = new T.Group(); shell.add(group,trail);
+        stretch(trail,x,at,z,x+fx*.01,at,z+fz*.01,.115);
+        const h = handle(add(shell, o.life, (i,k,dt) => {
+          flare.rotation.y += dt * 10; flare.rotation.x += dt * 4;
+        }));
+        let lx=x, lz=z, tx=x, tz=z, emission=0;
+        h.move = (nx,nz) => {
+          const dx=nx-lx, dz=nz-lz, len=Math.hypot(dx,dz);
+          group.position.set(nx,at,nz);
+          if (len > 0) {
+            tx += dx*.43; tz += dz*.43;
+            const back=Math.hypot(nx-tx,nz-tz);
+            if (back > 1.35) { tx=nx+(tx-nx)*1.35/back; tz=nz+(tz-nz)*1.35/back; }
+            stretch(trail,tx,at,tz,nx,at,nz,.135);
+            emission += len;
+            if (emission > .34) { sparks.emit(nx,at,nz,c,5,"trail",dx/len,dz/len,.35); emission %= .34; }
+            lx=nx; lz=nz;
+          }
         };
+        h.pop = () => { impact({ x:lx,y:at,z:lz,tint:c,r:.8 }, true); h.end(); };
         return h;
       }
       case "beam": {
-        const g = new THREE.Group();
-        const core = mesh(G.box, "#ffffff", 0.9), glow = mesh(G.box, c, 0.5);
-        g.add(core, glow); g.position.set(x, y + 1, z); g.rotation.y = yawOf(fx, fz);
-        const it = add(g, 0, (i) => { glow.scale.y = glow.scale.z = 0.45 + Math.sin(performance.now() / 40) * 0.08; if (i.life < 0.25) fade(i, i.life / 0.25); });
-        const h = handle(it);
-        h.len = (l) => { l = Math.max(0.05, l); core.scale.set(0.12, 0.12, l); glow.scale.set(0.42, 0.42, l); core.position.z = glow.position.z = l / 2; };
-        h.len(0.3); return h;
+        const g = new T.Group(), core = mesh(G.cylinder,WHITE,.96), glow = mesh(G.cylinder,c,.58);
+        g.add(core,glow); let length=.08;
+        function shape(age) {
+          const k = .5 + .5 * Math.sin(age * 36);
+          stretch(core,x,at,z,x+fx*length,at,z+fz*length,.065 + k*.022);
+          stretch(glow,x,at,z,x+fx*length,at,z+fz*length,.173 + k*.062);
+        }
+        const h = handle(add(g, o.life, (i) => {
+          shape(i.age);
+          const f = Math.min(1,(i.life-i.age)/.22);
+          alpha(glow,f); alpha(core,f);
+        }));
+        h.len = l => { length = Math.max(.04,l); shape(h.it.age); };
+        h.pop = () => { impact({x:x+fx*length,y:at,z:z+fz*length,tint:c,r:.81},true); h.end(.22); };
+        h.len(length); return h;
       }
       case "burst": {
-        flatRing(x, z, c, 0.3, r, 0.45);
-        flatRing(x, z, "#ffffff", 0.2, r * 0.7, 0.3);
-        const w = mesh(G.wall, c, 0.5); w.position.set(x, y + 0.4, z);
-        add(w, 0.4, (it, k) => { w.scale.set(0.5 + (r - 0.5) * k, 0.8 + k * 0.6, 0.5 + (r - 0.5) * k); fade(it, 1 - k); });
-        return null;
+        const w = mesh(G.wall,c,.48); w.position.set(x,y+.32,z); w.scale.set(.30,.62,.30);
+        add(w,.38,(it,k) => { const s=.30+(r-.30)*Math.sin(k*Math.PI/2); w.scale.set(s,.55+k*.36,s); alpha(w,(1-k)**2); });
+        ring(x,y,z,c,.27,r,.54); ring(x,y+.026,z,WHITE,.22,r*.78,.32,.64);
+        sparks.emit(x,y+.34,z,c,28,"impact",0,1,Math.min(1.25,r*.51));
+        break;
       }
       case "shield": {
-        const g = new THREE.Group();
-        const bubble = mesh(G.sph, c, 0.16), wire = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: c, wireframe: true, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
-        g.add(bubble, wire); g.scale.setScalar(r); g.position.set(x, y + 1, z);
-        const it = add(g, o.life || 2.5, (i, k) => { const p = follow?.(); if (p) g.position.set(p.x, y + 1, p.z); wire.rotation.y += 0.04; fade(i, k > 0.85 ? (1 - k) / 0.15 : 1); });
-        const geoOwn = wire.geometry; it.dispose = () => geoOwn.dispose(); return handle(it);
+        const group = new T.Group(), bubble = mesh(G.bubble,c,.115), rim = mesh(G.helix,WHITE,.9);
+        const arc = mesh(G.helix,c,.74);
+        rim.rotation.set(Math.PI/4,0,.45); arc.rotation.set(-Math.PI/4,0,-.45);
+        group.add(bubble,rim,arc); group.position.set(x,y+.95,z); group.scale.setScalar(r);
+        const it = add(group,o.life ?? 2.5,(i,k,dt) => {
+          const p=follow?.(); if(p) group.position.set(p.x,y+.95,p.z);
+          rim.rotation.y += dt*1.6; arc.rotation.y -= dt*1.1;
+          group.scale.setScalar(r*(.94+Math.sin(i.age*5)*.045));
+          for (const obj of group.children) alpha(obj,Math.min(1,k*13)*Math.min(1,fadeOut(k,.84)));
+        });
+        upSparks(15); return handle(it);
       }
-      case "buff": {
-        const g = new THREE.Group();
-        const a = mesh(G.tor, c, 0.8), b = mesh(G.tor, "#ffffff", 0.5);
-        a.rotation.x = b.rotation.x = Math.PI / 2; g.add(a, b); g.position.set(x, y, z);
-        add(g, o.life || 6, (i, k) => { const p = follow?.(); if (p) g.position.set(p.x, y, p.z); const t = performance.now() / 700; a.position.y = ((t % 1)) * 1.9; b.position.y = (((t + 0.5) % 1)) * 1.9; a.scale.setScalar(0.62); b.scale.setScalar(0.5); fade(i, k > 0.9 ? (1 - k) / 0.1 : 1); });
-        return null;
-      }
+      case "buff":
       case "heal": {
-        const g = new THREE.Group(); const dots = [];
-        for (let i = 0; i < 6; i++) { const d = mesh(G.sph, i % 2 ? "#ffffff" : c, 0.85); d.scale.setScalar(0.07); g.add(d); dots.push(d); }
-        flatRing(x, z, c, 0.2, 1.1, 0.7);
-        g.position.set(x, y, z);
-        add(g, o.life || 1.5, (i, k) => { const p = follow?.(); if (p) g.position.set(p.x, y, p.z); dots.forEach((d, n) => { const a = k * 7 + n * 1.05, rise = ((k * 2.2 + n / 6) % 1); d.position.set(Math.cos(a) * 0.6, 0.2 + rise * 1.8, Math.sin(a) * 0.6); }); fade(i, k > 0.8 ? (1 - k) / 0.2 : 1); });
-        return null;
+        const group = new T.Group(), a=mesh(G.helix,c,.87), b=mesh(G.helix,WHITE,.74);
+        a.rotation.x=b.rotation.x=Math.PI/2; group.add(a,b);
+        group.position.set(x,y,z); upSparks(form==="heal"?21:14);
+        const pace=form==="heal"?1.55:1.18;
+        let last = -1;
+        add(group,o.life ?? (form==="heal"?1.5:6),(i,k) => {
+          const p=follow?.(); if(p) group.position.set(p.x,y,p.z);
+          const phase=i.age*pace;
+          [a,b].forEach((m,n)=>{
+            const h=(phase+n*.53)%1;
+            m.position.y=.12+h*1.82; m.scale.setScalar(.68-h*.25);
+            m.rotation.z = (n?1:-1)*i.age*2.5;
+            alpha(m,Math.sin(h*Math.PI) * Math.min(1,fadeOut(k,.8)));
+          });
+          const next=Math.floor(i.age*4);
+          if(next!==last) { last=next; sparks.emit(group.position.x,y+.19,group.position.z,c,5,"up",0,1,.43); }
+        });
+        ring(x,y,z,c,.22,1.08,.55,.68,G.sigil);
+        break;
       }
       case "decoy": {
-        const g = new THREE.Group();
-        const body = mesh(G.cap, c, 0.5), halo = mesh(G.disc, c, 0.35); body.position.y = 0.95; halo.rotation.x = -Math.PI / 2; halo.position.y = 0.04; halo.scale.setScalar(0.8);
-        g.add(body, halo); g.position.set(x, y, z); g.rotation.y = yawOf(fx, fz);
-        add(g, o.life || 3, (i, k) => { body.material.opacity = (0.3 + 0.25 * Math.sin(performance.now() / 55)) * (k > 0.8 ? (1 - k) / 0.2 : 1); body.scale.x = 1 + Math.sin(performance.now() / 90) * 0.06; });
-        flatRing(x, z, c, 0.3, 1.3, 0.5);
-        return null;
+        const g=new T.Group(), body=mesh(G.silhouette,c,.43), crest=mesh(G.crystal,WHITE,.74), scan=mesh(G.helix,c,.83);
+        body.position.y=.82; crest.position.y=1.38; crest.scale.set(.13,.17,.13);
+        scan.rotation.x=Math.PI/2; scan.scale.setScalar(.54);
+        g.position.set(x,y,z); g.rotation.y=face(fx,fz); g.add(body,crest,scan);
+        add(g,o.life ?? 3,(i,k) => {
+          const a=Math.min(1,fadeOut(k,.73));
+          alpha(body,a*(.75+Math.sin(i.age*12)*.15)); alpha(crest,a); alpha(scan,a*.82);
+          scan.position.y=.2+(i.age*1.1%1)*1.2; scan.rotation.z=i.age*5;
+          body.scale.x=1+Math.sin(i.age*11)*.036;
+        });
+        ring(x,y,z,c,.15,.97,.56,.61,G.sigil); upSparks(12); break;
       }
       case "trap": {
-        const g = new THREE.Group();
-        const ring = mesh(G.ring, c, 0.85), star = mesh(G.tor, "#ffffff", 0.6), glow = mesh(G.disc, c, 0.18);
-        ring.rotation.x = -Math.PI / 2; ring.scale.setScalar(r); glow.rotation.x = -Math.PI / 2; glow.scale.setScalar(r); star.rotation.x = Math.PI / 2; star.scale.setScalar(r * 0.55);
-        g.add(ring, glow, star); g.position.set(x, 0.06, z);
-        const it = add(g, o.life || 12, (i, k) => { star.rotation.z += 0.05; ring.scale.setScalar(r * (1 + Math.sin(performance.now() / 180) * 0.04)); fade(i, k > 0.9 ? (1 - k) / 0.1 : 1); });
-        const h = handle(it); h.pop = () => { flatRing(x, z, c, r, r * 2.2, 0.35); h.end(); }; return h;
+        const g=new T.Group(), a=mesh(G.sigil,c,.73), b=mesh(G.sigil,WHITE,.65), crystal=mesh(G.crystal,c,.82);
+        a.rotation.x=b.rotation.x=-Math.PI/2; a.scale.setScalar(r); b.scale.setScalar(r*.68);
+        crystal.position.y=.16; crystal.scale.set(.084,.19,.084); g.add(a,b,crystal); g.position.set(x,y+.07,z);
+        const h=handle(add(g,o.life ?? 12,(i,k) => {
+          b.rotation.z=i.age*1.7; crystal.rotation.y=i.age*2.8;
+          for(const obj of g.children) alpha(obj,(.85+Math.sin(i.age*5)*.15)*Math.min(1,fadeOut(k,.89)));
+        }));
+        h.pop=()=>{ h.end(); ring(x,y,z,c,r,r*1.75,.39); impact({x,y:y+.24,z,tint:c,r:Math.min(1.3,r)},true); };
+        upSparks(12); return h;
       }
       case "grab": {
-        const dx = (o.tx ?? x + fx) - x, dz = (o.tz ?? z + fz) - z, l = Math.hypot(dx, dz) || 1;
-        const t = mesh(G.box, c, 0.8); t.scale.set(0.1, 0.1, l); t.position.set(x + dx / 2, y + 1, z + dz / 2); t.rotation.y = Math.atan2(dx, dz);
-        add(t, 0.4, (i, k) => { t.scale.x = t.scale.y = 0.1 * (1 - k * 0.7); fade(i, 1 - k); });
-        flatRing(o.tx ?? x, o.tz ?? z, c, 0.2, 1.0, 0.4);
-        return null;
+        const tx=o.tx ?? x+fx, tz=o.tz ?? z+fz;
+        const g=new T.Group(), tether=mesh(G.cylinder,c,.73), edge=mesh(G.cylinder,WHITE,.76);
+        g.add(tether,edge);
+        add(g,.46,(i,k) => {
+          const head=.98-k*.63, span=.65*Math.min(1,k*9);
+          stretch(tether,x,at,z,x+(tx-x)*head,at,z+(tz-z)*head,.095*(1-k*.65));
+          stretch(edge,x+(tx-x)*Math.max(0,head-span),at,z+(tz-z)*Math.max(0,head-span),x+(tx-x)*head,at,z+(tz-z)*head,.042);
+          alpha(tether,fadeOut(k,.12)); alpha(edge,fadeOut(k,.12));
+        });
+        ring(tx,y,tz,c,.26,.82,.35,.65,G.sigil); impact({x:tx,y:at,z:tz,tint:c,r:.62},true); break;
       }
       case "dash": {
-        const gh = mesh(G.cap, c, 0.55); gh.position.set(x, y + 0.95, z); gh.rotation.y = yawOf(fx, fz);
-        add(gh, 0.45, (i, k) => { gh.scale.set(1 - k * 0.5, 1, 1 - k * 0.5); fade(i, 1 - k); });
-        return null;
+        const blade=mesh(G.spear,c,.55);
+        stretch(blade,x-fx*.9,at-.22,z-fz*.9,x+fx*.92,at-.08,z+fz*.92,.22);
+        add(blade,.28,(i,k) => { blade.scale.x=blade.scale.z=.18*(1-k*.65); alpha(blade,fadeOut(k)); });
+        sparks.emit(x,at-.24,z,c,8,"trail",fx,fz,.36);
+        break;
       }
-      default: flatRing(x, z, c, 0.3, r, 0.4); return null;
+      default: ring(x,y,z,c,.3,r,.4);
+    }
+    return null;
+  }
+
+  /* Stage directional demonstrations across the unobscured creator view, not
+     down camera depth or behind the phone options sheet. No gameplay cast. */
+  function studio(o) {
+    const camera=globalThis.__cam;
+    const out={...o, y:.22, distance:1.58};
+    if(!camera?.isCamera) return out;
+    camera.updateMatrixWorld();
+    const dir=new T.Vector3().setFromMatrixColumn(camera.matrixWorld,0);
+    dir.y=0; dir.normalize();
+    if(dir.lengthSq()<.01) dir.set(1,0,0);
+    // Use the side with the most usable width after the editor offsets camera projection.
+    const free=globalThis.__creatorFraming?.debug?.()?.free;
+    if(free) {
+      const p=new T.Vector3(out.x??0,1.22,out.z??0), xInView=w=>(w.project(camera).x+1)*free.W*.5;
+      const center=xInView(p.clone());
+      const side=free.right-center >= center-free.left ? 1 : -1;
+      out.distance=1.62;
+      const maxX=side>0?free.right-18:free.left+18;
+      for(const dist of [1.62,1.34,1.12,.94,.76]) {
+        const sx=xInView(p.clone().addScaledVector(dir,dist*side));
+        out.distance=dist;
+        if(side>0 ? sx<=maxX : sx>=maxX) break;
+      }
+      dir.multiplyScalar(side);
+    }
+    out.fx=dir.x; out.fz=dir.z;
+    return out;
+  }
+  function demo(form, raw = {}) {
+    clear();
+    demoing = true;
+    const o=studio(raw), {x=0,z=0,fx=1,fz=0,y,tint=TINT}=o;
+    const len=o.distance, target=(m=1)=>({x:x+fx*len*m,z:z+fz*len*m});
+    const pace=reducedMotion()?1.25:1;
+    const drv=(life,fn,done)=>add(new T.Object3D(),life*pace,(i,k)=>fn(k),done);
+    switch(form) {
+      case "projectile": {
+        const h=play(form,o);
+        drv(.62,k=>{const p=target(k);h.move(p.x,p.z);},()=>{
+          const p=target(); h.move(p.x,p.z); h.pop();
+        }); break;
+      }
+      case "beam": {
+        const h=play(form,o);
+        drv(.49,k=>h.len(len*Math.min(1,k*3.3)),()=>h.pop()); break;
+      }
+      case "trap": {
+        const h=play(form,{...o,...target(.63),life:2.4,r:.57});
+        drv(1.05,()=>{},()=>h.pop()); break;
+      }
+      case "grab": { const p=target(); play(form,{...o,tx:p.x,tz:p.z}); break; }
+      case "dash": {
+        let step=-1; play(form,{...o,y:y-.05});
+        drv(.43,k=>{const n=Math.floor(k*4); if(n!==step){step=n; play(form,{...o,...target(k),y:y-.05});}},()=>{const p=target();impact({...p,y:y+.75,tint,r:.48},true);}); break;
+      }
+      case "burst": play(form,{...o,r:1.38}); break;
+      case "decoy": play(form,{...o,...target(.66),life:1.38}); break;
+      case "shield": {
+        play(form,{...o,r:.91,life:1.3*pace});
+        drv(1.28,()=>{},()=>play("burst",{...o,r:1.18})); break;
+      }
+      default: play(form,{...o,life:1.55*pace});
     }
   }
-  /* Self-driven showcase of a form (used by the creator preview). */
-  function demo(form, o = {}) {
-    const x = o.x ?? 0, z = o.z ?? 0, fx = o.fx ?? 0, fz = o.fz ?? 1, tint = o.tint;
-    const drv = (life, fn) => add(new THREE.Object3D(), life, (i, k, dt) => fn(k, dt));
-    if (form === "projectile") { const h = play("projectile", o); drv(0.9, (k) => { h.move(x + fx * k * 6, z + fz * k * 6); if (k > 0.97) h.end(); }); }
-    else if (form === "beam") { const h = play("beam", o); drv(0.8, (k) => { h.len(Math.min(7, k * 14)); if (k > 0.55) h.end(0.25); }); }
-    else if (form === "trap") { const h = play("trap", { ...o, life: 1.6, x: x + fx * 1.5, z: z + fz * 1.5 }); let done = false; drv(1.6, (k) => { if (!done && k > 0.6) { done = true; h.pop(); } }); }
-    else if (form === "grab") { play("grab", { ...o, tx: x + fx * 4, tz: z + fz * 4 }); }
-    else if (form === "dash") { let n = 0; drv(0.6, (k) => { if (k * 4 >= n) { n++; play("dash", { ...o, x: x + fx * k * 5, z: z + fz * k * 5 }); } }); }
-    else if (form === "burst") play("burst", { ...o, r: 3.2 });
-    else if (form === "decoy") play("decoy", { ...o, x: x + fx, z: z + fz, life: 1.8 });
-    else play(form, { ...o, life: 1.8 });
-  }
-  function remove(it) { scene.remove(it.obj); it.obj.traverse((m) => { m.material?.dispose?.(); }); it.dispose?.(); }
   function tick(dt) {
-    for (let i = items.length - 1; i >= 0; i--) {
-      const it = items[i];
-      it.life -= dt;
-      const k = it.max > 1e8 ? 0 : 1 - Math.max(0, it.life) / it.max;
-      if (it.life <= 0) { remove(it); items.splice(i, 1); continue; }
-      it.update?.(it, k, dt);
+    if (demoing && globalThis.document?.body?.classList.contains("world-mode")) { clear(); return; }
+    impactCooldown=Math.max(0,impactCooldown-dt);
+    for(let i=items.length-1;i>=0;i--){
+      const it=items[i];it.age+=dt;
+      if(it.age>=it.life){remove(it);items.splice(i,1);it.done?.();continue;}
+      it.update?.(it,Number.isFinite(it.life)?it.age/it.life:0,dt);
     }
+    applyBudget(); sparks.tick(dt);
   }
-  function clear() { for (const it of items) remove(it); items.length = 0; }
-  function dispose() { clear(); for (const g of Object.values(G)) g.dispose(); }
-  return { play, demo, tick, clear, dispose };
+  function clear() { for(const it of items) remove(it); items.length=0; sparks.clear(); impactCooldown=0; demoing=false; }
+  function dispose() { clear(); sparks.dispose(); for(const g of Object.values(G)) g.dispose(); }
+  return {play,demo,impact,tick,clear,dispose};
 }

@@ -29,3 +29,7 @@
 - **Session 24 reference only (not shipped):** an AI-generated "Anime City Street" scene was looked at for mood only; none of it is in the game. If Polyfork (https://polyfork.dev) CC BY 4.0 props are added later, each needs a line here, for example: `Utility Pole by Polyfork (https://polyfork.dev/asset/utility-pole-574130), CC BY 4.0`.
 
 - **Session 24b enemy bodies:** `assets/vrm/saku_crowd.vrm` is a decimated crowd copy of the CC0 Sakurada Fumiriya VRoid beta sample (same file already credited above as `assets/char/npc/saku.vrm`; VRM metadata licenseName "CC0"). Enemy armor, helmets, slit visors and the Redactor's dark coat are procedural three.js meshes (`src/armor_ref.js`).
+
+- **Lowline, creator, abilities and companion update:** shopfronts, plaza paving, street props, sky, lighting effects, procedural hair, ability effects, and companion meshes are original code-generated art for Fractured Grid, available under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Existing credited game assets remain in use. No external models, textures, font files, or other new asset downloads were added by this update.
+
+- **Enemy and Lowline art pass:** Original procedurally modeled armor, masks, split coat, and plaza inlays. The Dominion Enforcer and The Redactor retain the CC0 Sakurada Fumiriya VRoid skeleton and existing Quaternius clips; no third-party game assets or new runtime dependencies were added.

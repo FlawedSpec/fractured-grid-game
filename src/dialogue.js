@@ -1,3 +1,5 @@
+import { createCompanionArt } from "./companions/art.js";
+import { COMPANION_QUEST, companionNodes } from "./companions/nodes.js";
 import { buildFigure as buildToonFigure, questMark } from "./npcs.js";
 import { createNpcVrmSystem } from "./npcvrm.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -148,7 +150,17 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   let typed = "", full = "", typedCount = 0, typing = false, choiceList = [];
   let room = null;
   const busy = () => root.dataset.open === "true" || document.body.classList.contains("fg-transition");
-  function resolve(npc,state){const id=npc?.def.id;const done=state?.done||[];if(id==="cipher")return done.includes("listening_wall")?"knowledge_shared":done.includes("unfinished_sentence")?"listening_wall":done.includes("missing_glyph")?"unfinished_sentence":done.includes("cracked_signal")?"missing_glyph":npc.def.quest;if(done.includes("cracked_signal")){if(id==="kaizen")return done.includes("heat_of_the_hunt")?"not_alone":done.includes("false_footprints")?"heat_of_the_hunt":"false_footprints";if(id===(isEcho7?"lumi":"echo7"))return done.includes("permission_to_leave")?"i_chose":done.includes("a_voice_not_an_order")?"permission_to_leave":"a_voice_not_an_order";}return npc?.def.quest;}
+  function resolve(npc,state){const id=npc?.def.id;const done=state?.done||[];
+    /* Companion side quest (Session 29 fix): it is offered right after Cracked Signal, but must never hide Lumi's
+       main-story quests. A main Lumi quest that is accepted and waiting for its turn-in wins; otherwise the companion
+       quest comes first and the companion offer/mid gets an extra choice that opens the main Lumi quest. */
+    const mainLumi=["a_voice_not_an_order","permission_to_leave","i_chose"];
+    if(id==="lumi"){
+      const turnIn=mainLumi.find(q=>state?.accepted?.[q]?.objective?.type==="talk");
+      if(turnIn)return turnIn;
+      if(state?.available?.includes(COMPANION_QUEST)||state?.accepted?.[COMPANION_QUEST])return COMPANION_QUEST;
+    }
+        if(id==="cipher")return done.includes("listening_wall")?"knowledge_shared":done.includes("unfinished_sentence")?"listening_wall":done.includes("missing_glyph")?"unfinished_sentence":done.includes("cracked_signal")?"missing_glyph":npc.def.quest;if(done.includes("cracked_signal")){if(id==="kaizen")return done.includes("heat_of_the_hunt")?"not_alone":done.includes("false_footprints")?"heat_of_the_hunt":"false_footprints";if(id===(isEcho7?"lumi":"echo7"))return done.includes("permission_to_leave")?"i_chose":done.includes("a_voice_not_an_order")?"permission_to_leave":"a_voice_not_an_order";}return npc?.def.quest;}
   const sub = (s) => (s || "").replaceAll("{{player}}", playerName);
   const speakerOf = (id) => data.speakers[id] || { name: id, color: "#c98bff" };
 
@@ -220,11 +232,20 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
     }
     currentNode = node;
     applySet(node.set);
-    const choices = (node.choices || []).filter((c) => flags.test(c.if) && (!c.only || (c.only === "echo7") === isEcho7));
+    let choices = (node.choices || []).filter((c) => flags.test(c.if) && (!c.only || (c.only === "echo7") === isEcho7));
+    if ((id === COMPANION_QUEST + "_offer" || id === COMPANION_QUEST + "_mid") && currentNpc?.def.id === "lumi") {
+      const st = window.__quests?.getState();
+      const mainLumi = ["a_voice_not_an_order","permission_to_leave","i_chose"];
+      const acc = mainLumi.find((q) => st?.accepted?.[q]);
+      const avail = mainLumi.find((q) => st?.available?.includes(q));
+      if (acc) { const n = acc + (st.accepted[acc]?.objective?.type === "talk" ? "_complete" : "_mid"); if (data.nodes[n]) choices = [...choices, { text: "About our other task…", next: n }]; }
+      else if (avail) choices = [...choices, { text: "About the other signal…", next: avail + "_offer" }];
+    }
     showLine(node.speaker === "lumi" && currentNpc?.def.id === "echo7" && /^(a_voice_not_an_order|permission_to_leave|i_chose)/.test(id) ? "echo7" : node.speaker, node.text, { choices });
     if (node.event?.questStart) {
       const q = data.quest && data.quest.id === node.event.questStart ? data.quest : { id: node.event.questStart };
       emitStoryEvent("questStart", { id: q.id, title: q.title || q.id, summary: q.summary || "" });
+      if (q.id === COMPANION_QUEST) window.__quests?.start(q.id);
     }
   }
   function talk(npc) {
@@ -338,12 +359,10 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
         parts.fig=owl;
       } else {
         const built = buildToonFigure(THREE, def, toonGradient); holder.add(built.g); parts = built.tags; parts.fig = built.g;
-        if (def.id === "kaizen") { // Kage waits at her side: small placeholder wolf
-          const wolf = new THREE.Group();
-          const wb = outlined(new THREE.BoxGeometry(0.28, 0.26, 0.7), toon("#566083"), wolf); wb.position.y = 0.38;
-          const wh = outlined(new THREE.BoxGeometry(0.22, 0.2, 0.26), toon("#566083"), wolf); wh.position.set(0, 0.5, 0.42);
-          const eye = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.03), toon("#59e8ff", { emissive: "#59e8ff", emissiveIntensity: 2 })); eye.position.set(0, 0.54, 0.55); wolf.add(eye);
-          wolf.position.set(-2, 0, 0); holder.add(wolf);
+        if (def.id === "kaizen") { // Kage waits at her side
+          const wolf = createCompanionArt(THREE, toonGradient, { form: "hound", wolf: true, coat: "#566083", accent: "#59e8ff" });
+          wolf.name = "Kage"; wolf.scale.set(1.2, 1.17, 1.29);
+          wolf.position.set(-2, 0, 0); holder.add(wolf); parts.wolf=wolf;
           colliders.push({ x: def.pos[0] - 2, z: def.pos[1], r: 0.35, story: true });
         }
         /* Side/ambient residents stand on the authored walkways; only story figures block movement. */
@@ -386,7 +405,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
   /* ---------- lifecycle ---------- */
   async function load() {
     if (data) return data;
-    loading ||= Promise.all(["act1","side_npcs","wave1"].map(async id=>{const r=await fetch("./src/story/"+id+".json");if(!r.ok)throw Error(id);return r.json();})).then(([a,b,c])=>({...a,npcs:[...a.npcs,...b.npcs,...c.npcs],nodes:{...a.nodes,...b.nodes,...c.nodes},speakers:{...a.speakers,...b.speakers,...c.speakers},flags:{...a.flags,...b.flags,...c.flags}}));
+    loading ||= Promise.all(["act1","side_npcs","wave1"].map(async id=>{const r=await fetch("./src/story/"+id+".json");if(!r.ok)throw Error(id);return r.json();})).then(([a,b,c])=>({...a,npcs:[...a.npcs,...b.npcs,...c.npcs],nodes:{...a.nodes,...b.nodes,...c.nodes,...companionNodes},speakers:{...a.speakers,...b.speakers,...c.speakers},flags:{...a.flags,...b.flags,...c.flags}}));
     data = await loading;
     flags = createFlags(data.flags, true);
     return data;
@@ -424,6 +443,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
     }
     const px = characterRoot.position.x, pz = characterRoot.position.z;
     let best = null, bestD = 2.5;
+    const questState = window.__quests?.getState();
     for (const npc of npcs) {
       npc.holder.visible=(npc.def.room||null)===room;
       if(!npc.holder.visible){npc.chip.dataset.on="false";continue;}
@@ -437,6 +457,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
         npc.yaw += diff * (1 - Math.exp(-5 * delta));
         npc.parts.fig.rotation.y = npc.yaw;
         npc.parts.fig.position.y = Math.sin(time * 1.6 + wp.x) * 0.012;
+        if (npc.parts.wolf) npc.parts.wolf.rotation.y = npc.yaw;
         if (npc.parts.book) npc.parts.book.position.y = 1.12 + Math.sin(time * 2) * 0.03;
         if (npc.parts.owl) npc.parts.owl.position.y = 1.72 + Math.sin(time * 3 + 1) * 0.015;
       } else {
@@ -445,7 +466,14 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
         npc.parts.ring.rotation.set(time * 0.9, time * 1.3, 0);
       }
       npc.marker.position.y = 2.55 + Math.sin(time * 2.6 + wp.z) * 0.08;
-      const state=window.__quests?.getState(); const id=npc.def.id; const qid=resolve(npc,state)||(id==="cipher"?"cracked_signal":null); const target=Object.values(state?.accepted||{}).some(q=>q.objective?.type==="talk"&&(q.objective.npc===id || id==="echo7"&&q.objective.npc==="lumi")); const mark=target?"?":state?.available.includes(qid)?"!":""; npc.marker.visible=!busy()&&!!mark; for(const c of npc.marker.children)c.visible=c.name===mark;
+      const id = npc.def.id;
+      const qid = resolve(npc, questState) || (id === "cipher" ? "cracked_signal" : null);
+      const target = Object.entries(questState?.accepted || {}).some(([quest, q]) =>
+        q.objective?.type === "talk" && (q.objective.npc === id ||
+          id === "echo7" && q.objective.npc === "lumi" && quest !== COMPANION_QUEST));
+      const mark = target ? "?" : questState?.available.includes(qid) ? "!" : "";
+      npc.marker.visible = !busy() && !!mark;
+      for (const c of npc.marker.children) c.visible = c.name === mark;
       const chip=npc.chip;
       if(chip){
         chip.dataset.mark=mark||"";
