@@ -41,6 +41,7 @@ export const NPC_LOOKS = {
   witness:        { base: "victoria", height: 1.75, hair: "#65788d", garment: { Tops: { color: "#71869a", light: 0.88, keep: [[0, 0.12]] }, Shoes: { color: "#555e70", light: 0.85, keep: [[0, 0.12]] } } },
 };
 
+const UNIQUE_ORIGINALS = new Set(['echo7', 'kaizen']);
 const TARGET_HEIGHT = 1.84; // metres, a little shorter than the 2.12 m player figures
 
 export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderPlugin, createVRMAnimationClip }) {
@@ -177,10 +178,36 @@ export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
     }
     return mgr.joints.size ? mgr : null;
   }
-  async function makeInstance(id) {
+  async function makeInstance(id, isActive) {
     const look = lookFor(id);
     if (!look) return null;
     const [{ vrm }, idleAnim] = await Promise.all([loadBase(look.base), loadIdle()]);
+    if (!isActive()) return null;
+    // Originals are one NPC each. Their custom rigs can have non-identity
+    // rest rotations, so animate the actual humanoid, rather than applying
+    // the lightweight crowd clone's direct quaternion copy.
+    if (UNIQUE_ORIGINALS.has(id)) {
+      const root = vrm.scene, wrapper = new THREE.Group();
+      wrapper.name = "NPC VRM " + id;
+      root.position.set(0, 0, 0);
+      root.scale.setScalar(1);
+      vrm.humanoid.resetNormalizedPose();
+      vrm.humanoid.update();
+      root.updateWorldMatrix(true, true);
+      const box = new THREE.Box3().setFromObject(root);
+      const h = Math.max(box.max.y - box.min.y, 0.1);
+      const scale = (look.height || TARGET_HEIGHT) / h;
+      root.scale.setScalar(scale); root.position.y = -box.min.y * scale;
+      root.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+      wrapper.add(root);
+      const mixer = new THREE.AnimationMixer(root);
+      const action = mixer.clipAction(createVRMAnimationClip(idleAnim, vrm));
+      action.play();
+      const inst = { root, wrapper, mixer, vrm, id, phase: Math.random() * action.getClip().duration, started: false };
+      pose(inst, 0);
+      instances.push(inst);
+      return inst;
+    }
     const root = skeletonClone(vrm.scene);
     // SkeletonUtils.clone copies spring-bone collider objects without their collider shape; drop them (NPC hair is static).
     const drop = [];
@@ -237,6 +264,7 @@ export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
   }
   function pose(inst, delta) {
     inst.mixer.update(delta);
+    if (inst.vrm) { inst.vrm.humanoid.update(); return; }
     for (const [nn, r, hips] of inst.pairs) {
       r.quaternion.copy(nn.quaternion);
       if (hips) r.position.copy(nn.position);
@@ -253,7 +281,7 @@ export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
       for (const npc of jobs) {
         if (!isActive()) return;
         try {
-          const inst = await makeInstance(npc.def.id);
+          const inst = await makeInstance(npc.def.id, isActive);
           if (!inst) continue;
           if (!isActive() || !npc.parts.fig.parent) { disposeInstance(inst); continue; }
           for (const child of npc.parts.fig.children) child.visible = false; // placeholder hidden, kept as fallback
@@ -315,6 +343,7 @@ export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
   function disposeInstance(inst) {
     const i = instances.indexOf(inst); if (i >= 0) instances.splice(i, 1);
     inst.mixer.stopAllAction();
+    if (inst.vrm) { inst.vrm.humanoid.resetNormalizedPose(); inst.vrm.humanoid.update(); }
     inst.root.traverse((o) => {
       if (!(o.isMesh || o.isSkinnedMesh)) return;
       for (const m of [].concat(o.material)) if (m.userData?.npcOwned) m.dispose(); // geometry/textures are shared with the base

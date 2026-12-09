@@ -420,7 +420,8 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
     if (/[?&]story=reset/.test(location.search)) flags.reset();
     flags.set("player_kaizen", true);
     buildNpcs();
-    if (!/[?&]npcvrm=off/.test(location.search)) npcVrm.attachAll(npcs, () => active && npcGroup !== null);
+    const groupAtAttach = npcGroup;
+    if (!/[?&]npcvrm=off/.test(location.search)) npcVrm.attachAll(npcs, () => active && npcGroup === groupAtAttach);
     if (!flags.has("intro_seen") || /[?&]story=intro/.test(location.search)) startCutscene("intro");
   }
   function exit() {
