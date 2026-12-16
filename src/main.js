@@ -24,6 +24,7 @@ import { createWorld } from "./world.js";
 import { onQuestStart } from "./dialogue.js";
 import { createQuests } from "./quest.js";
 import { createWaypoint } from "./waypoint.js";
+import { createCitizens } from "./citizens.js";
 import { createCombat } from "./combat.js";
 
 const canvas = document.querySelector("#scene");
@@ -540,6 +541,7 @@ window.__customVrm = () => customVrm;
 window.__quests = quests;
 const waypoint = createWaypoint({ camera, characterRoot, quests, combat, world });
 window.__combat = combat;
+const citizens = createCitizens({ THREE, scene, world, characterRoot, camera, combat }); /* Session 33: ambient citizens */
 const clock = new THREE.Clock();
 const initialY = characterRoot.position.y;
 function resize() {
@@ -599,6 +601,7 @@ function animate() {
     controls.update();
   }
   waypoint?.update(); /* Session 31: quest guide marker / edge arrow */
+  citizens.update(delta); /* Session 33: citizens of the Grid */
   creatorFraming.update(); /* Session 28: frames the creator preview; clears the view offset once the world is active */
   if (world.isActive()) {
     if (!syncedRegion && world.region) { syncedRegion = true; syncGfx(); world.warmInteriors(() => postfx.precompile()); }

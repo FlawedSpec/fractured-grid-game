@@ -637,6 +637,30 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
       const pts = cable([mx, D.y + 11.6, mz], [ex, D.y + 1.1, ez], 0.4);
       for (let k = 1; k < pts.length - 1; k += 2) { const m = new THREE.Mesh(pGeo, k % 4 === 1 ? pMat : pMat2); m.position.copy(pts[k]); m.rotation.y = Math.atan2(ex - mx, ez - mz) + Math.PI / 2; root.add(m); m.userData.fgBudgetDetail=45; pennants.push(m); }
     }
+    /* Session 33: the Skyrail stair used to arrive on a bare deck with nothing on it ("stairs that lead nowhere").
+       Give the top a clear destination: a lit gate arch over the stair head, a relay console with a lit screen, and two benches.
+       Visual only (no new colliders, no text), so the deck, stair and quest routes are unchanged. */
+    {
+      const gz0 = S.z0 - 0.25, gz1 = S.z1 + 0.25;
+      for (const z of [gz0, gz1 - 0.22]) {
+        B.box(f, D.x0 - 0.05, D.x0 + 0.3, D.y, D.y + 3.0, z, z + 0.22, "metal", "unit");
+        B.box(f, D.x0 - 0.07, D.x0 + 0.32, D.y + 2.55, D.y + 2.62, z - 0.01, z + 0.23, "neonCyan", "unit");
+      }
+      B.box(f, D.x0 - 0.08, D.x0 + 0.34, D.y + 3.0, D.y + 3.28, gz0 - 0.05, gz1 + 0.05, "metal", "unit");
+      B.box(f, D.x0 - 0.1, D.x0 + 0.36, D.y + 2.92, D.y + 3.0, gz0 - 0.02, gz1 + 0.02, "neonCyan", "unit");
+      // relay console against the east railing, facing the stair
+      const kx = D.x1 - 0.75, kz = cz + 1.9;
+      B.box(f, kx - 0.45, kx + 0.4, D.y, D.y + 1.15, kz - 0.7, kz + 0.7, { side: "dark", top: "metal" }, "unit");
+      B.box(f, kx - 0.47, kx - 0.44, D.y + 0.45, D.y + 0.95, kz - 0.5, kz + 0.5, "dimCyan", "unit");
+      B.box(f, kx - 0.5, kx + 0.45, D.y + 1.15, D.y + 1.22, kz - 0.75, kz + 0.75, "metal", "unit");
+      B.box(f, kx - 0.05, kx + 0.05, D.y + 1.22, D.y + 2.3, kz - 0.05, kz + 0.05, "metal", "unit");
+      B.box(f, kx - 0.04, kx + 0.04, D.y + 2.3, D.y + 2.42, kz - 0.04, kz + 0.04, "neonAmber", "unit");
+      // benches along the north and south railings
+      for (const [bz, face] of [[D.z0 + 0.55, 1], [D.z1 - 0.55, -1]]) {
+        B.box(f, cx - 2.2, cx - 0.4, D.y + 0.42, D.y + 0.5, bz - 0.25, bz + 0.25, "wood", "unit");
+        for (const bx of [cx - 2.0, cx - 0.6]) B.box(f, bx - 0.05, bx + 0.05, D.y, D.y + 0.42, bz - 0.2, bz + 0.2, "metal", "unit");
+      }
+    }
     // a stretch of skyrail track overhead, running out past the boundary
     for (let k = 0; k < 7; k++) {
       const x = 22 + k * 7, z = -36 + k * 1.2;
