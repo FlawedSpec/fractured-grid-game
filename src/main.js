@@ -23,6 +23,7 @@ import {
 import { createWorld } from "./world.js";
 import { onQuestStart } from "./dialogue.js";
 import { createQuests } from "./quest.js";
+import { createWaypoint } from "./waypoint.js";
 import { createCombat } from "./combat.js";
 
 const canvas = document.querySelector("#scene");
@@ -537,6 +538,7 @@ window.__controls = controls;
 window.__characterRoot = characterRoot;
 window.__customVrm = () => customVrm;
 window.__quests = quests;
+const waypoint = createWaypoint({ camera, characterRoot, quests, combat, world });
 window.__combat = combat;
 const clock = new THREE.Clock();
 const initialY = characterRoot.position.y;
@@ -596,6 +598,7 @@ function animate() {
     ring.material.opacity = 0.72 + Math.sin(time * 2.1) * 0.2;
     controls.update();
   }
+  waypoint?.update(); /* Session 31: quest guide marker / edge arrow */
   creatorFraming.update(); /* Session 28: frames the creator preview; clears the view offset once the world is active */
   if (world.isActive()) {
     if (!syncedRegion && world.region) { syncedRegion = true; syncGfx(); world.warmInteriors(() => postfx.precompile()); }

@@ -467,5 +467,5 @@ export function createQuests({
 
   for(const d of [...defs.values()])register(d);
   return {register,load,start,accept,track:trackQuest,update,notify,setActive,reset,dispose,openJournal,closeJournal,
-    getState:()=>({active:current?{id:current.def.id,step:current.step,progress:current.progress,remaining:current.remaining??null}:null,done:[...save.done],accepted:Object.fromEntries([...accepted].map(([id,q])=>[id,{step:q.step,progress:q.progress,collected:[...q.collected],objective:q.def.objectives[q.step]}])),available:available()})};
+    getState:()=>({active:current?{id:current.def.id,step:current.step,progress:current.progress,remaining:current.remaining??null}:null,done:[...save.done],accepted:Object.fromEntries([...accepted].map(([id,q])=>[id,{step:q.step,progress:q.progress,collected:[...q.collected],collectLeft:q.collectLeft.map(c=>({x:c.x,z:c.z})),objective:q.def.objectives[q.step]}])),available:available()})};
 }
