@@ -822,7 +822,7 @@ export function createCombat({
     if (P.down > 0) { P.down -= dt; if (P.down <= 0) reboot(); }
     // enemies
     tickAmbient(dt);
-    const vrmCap = touch ? 1 : window.__postfx?.minimal ? 3 : 6;
+    const vrmCap = touch ? 2 : window.__postfx?.minimal ? 3 : 6;
     const distance = (e) => Math.hypot(e.x-player.position.x,e.z-player.position.z);
     const nearestVrm = new Set(enemies.filter(e=>e.def.humanoid).map(e=>({e,d:distance(e)}))
       .sort((a,b) => (a.d-(a.e.def.boss&&a.d<18?10:0))-(b.d-(b.e.def.boss&&b.d<18?10:0)))

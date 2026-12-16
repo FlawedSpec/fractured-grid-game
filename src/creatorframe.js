@@ -120,6 +120,9 @@ export function createCreatorFraming({ camera, controls, characterRoot, getFigur
     camera.clearViewOffset(); camera.zoom = 1; camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     const free = freeRect();
+    // Portrait: the status label is a small top-left caption, and the avatar
+    // is centred, so the avatar may use the strip beside it.
+    if (free.phone && !free.landscape && focus === "body") free.top = 8;
     const freeW = Math.max(40, free.right - free.left), freeH = Math.max(40, free.bottom - free.top);
     const sb = screenBox(bb);
     const frame = { ...sb };
@@ -145,11 +148,21 @@ export function createCreatorFraming({ camera, controls, characterRoot, getFigur
         // A near orbit zoom may fill the available rect, never cut the disc.
         const pinch = homeDistance / Math.max(1, camera.position.distanceTo(controls.target));
         zoom = Math.min(fit, fit * pinch * (free.landscape ? .98 : .95), 3.2);
+        // Portrait: the disc-inclusive fit left the avatar at ~33% of the
+        // screen. Size the avatar itself to ~56% of the viewport, capped so
+        // the avatar (not the pedestal) stays inside the unobstructed rect.
+        if (!free.landscape && focus === "body") {
+          const charH = Math.max(1, sb.y1 - sb.y0), charW = Math.max(1, sb.x1 - sb.x0);
+          const want = free.H * .56 / charH;
+          const room = Math.min((freeH - 6) / charH, (freeW - 10) / charW);
+          zoom = Math.min(Math.max(zoom, want), room, 3.2);
+        }
       } else {
         const fit = Math.min(freeH * .94 / Math.max(1, sb.y1 - sb.y0), 1);
         zoom = Math.max(.5, fit);
       }
       cx = (frame.x0 + frame.x1) / 2; cy = (frame.y0 + frame.y1) / 2;
+      if (free.phone && !free.landscape) { cx = (sb.x0 + sb.x1) / 2; cy = (sb.y0 + sb.y1) / 2; }
     }
     // Screen position scales around the viewport centre with zoom.
     const W = free.W, H = free.H;
@@ -165,15 +178,18 @@ export function createCreatorFraming({ camera, controls, characterRoot, getFigur
     lastLayout = layout;
     curZoom += (zoom - curZoom) * k; curOx += (targetOx - curOx) * k; curOy += (targetOy - curOy) * k;
     const clampedZoom = free.phone && focus === "body"
-      ? Math.min(curZoom, (freeW - 6) / Math.max(1, frame.x1 - frame.x0), (freeH - 6) / Math.max(1, frame.y1 - frame.y0))
+      ? (free.landscape
+        ? Math.min(curZoom, (freeW - 6) / Math.max(1, frame.x1 - frame.x0), (freeH - 6) / Math.max(1, frame.y1 - frame.y0))
+        : Math.min(curZoom, (freeW - 6) / Math.max(1, sb.x1 - sb.x0), (freeH - 6) / Math.max(1, sb.y1 - sb.y0)))
       : curZoom;
     // Smooth focus changes, but do not display a clipped silhouette while
     // leaving the face view or dragging the orbit near the edge of the sheet.
     if (free.phone && focus === "body") {
-      const lx = W / 2 + (frame.x0 - W / 2) * clampedZoom;
-      const rx = W / 2 + (frame.x1 - W / 2) * clampedZoom;
-      const ty0 = H / 2 + (frame.y0 - H / 2) * clampedZoom;
-      const by = H / 2 + (frame.y1 - H / 2) * clampedZoom;
+      const kb = free.landscape ? frame : sb;
+      const lx = W / 2 + (kb.x0 - W / 2) * clampedZoom;
+      const rx = W / 2 + (kb.x1 - W / 2) * clampedZoom;
+      const ty0 = H / 2 + (kb.y0 - H / 2) * clampedZoom;
+      const by = H / 2 + (kb.y1 - H / 2) * clampedZoom;
       curOx = THREE.MathUtils.clamp(curOx, rx - free.right + 3, lx - free.left - 3);
       curOy = THREE.MathUtils.clamp(curOy, by - free.bottom + 3, ty0 - free.top - 3);
     }

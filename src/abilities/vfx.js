@@ -202,6 +202,22 @@ export function createVfx({ THREE: T, scene }) {
         h.len(length); return h;
       }
       case "burst": {
+        if (o.preview) {
+          /* Creator preview only: bigger, brighter, and held long enough to read. */
+          const hold = (k, h = .55) => k < h ? 1 : Math.max(0, (1 - k) / (1 - h));
+          const life = 1.55, R = r * 1.22;
+          const dome = mesh(G.bubble, c, .34); dome.position.set(x, y + .05, z); dome.scale.set(.3, .3, .3);
+          add(dome, life, (it, k) => { const s = .3 + (R - .3) * Math.sin(Math.min(1, k * 1.6) * Math.PI / 2); dome.scale.set(s, s * .82, s); alpha(dome, hold(k, .5)); });
+          const w = mesh(G.wall, c, .5); w.position.set(x, y + .55, z); w.scale.set(.3, 1.1, .3);
+          add(w, life * .9, (it, k) => { const s = .3 + (R * .92 - .3) * Math.sin(k * Math.PI / 2); w.scale.set(s, 1.05 + k * .5, s); alpha(w, hold(k, .45)); });
+          const pr = (col, from, to, lf, op, yy, geom) => { const m = mesh(geom, col, op); m.rotation.x = -Math.PI / 2; m.position.set(x, y + yy, z); m.scale.setScalar(from);
+            add(m, lf, (it, k) => { m.scale.setScalar(from + (to - from) * Math.sin(k * Math.PI / 2)); alpha(m, hold(k, .6)); }); };
+          pr(c, .27, R * 1.25, life, .98, .035, G.rim);
+          pr(WHITE, .22, R * .95, life * .9, .8, .06, G.rim);
+          pr(c, .2, R * .8, life, .9, .085, G.sigil);
+          sparks.emit(x, y + .5, z, c, 44, "impact", 0, 1, Math.min(1.8, R * .62));
+          break;
+        }
         const w = mesh(G.wall,c,.48); w.position.set(x,y+.32,z); w.scale.set(.30,.62,.30);
         add(w,.38,(it,k) => { const s=.30+(r-.30)*Math.sin(k*Math.PI/2); w.scale.set(s,.55+k*.36,s); alpha(w,(1-k)**2); });
         ring(x,y,z,c,.27,r,.54); ring(x,y+.026,z,WHITE,.22,r*.78,.32,.64);
@@ -346,7 +362,7 @@ export function createVfx({ THREE: T, scene }) {
         let step=-1; play(form,{...o,y:y-.05});
         drv(.43,k=>{const n=Math.floor(k*4); if(n!==step){step=n; play(form,{...o,...target(k),y:y-.05});}},()=>{const p=target();impact({...p,y:y+.75,tint,r:.48},true);}); break;
       }
-      case "burst": play(form,{...o,r:1.38}); break;
+      case "burst": play(form,{...o,r:1.38,preview:true}); break;
       case "decoy": play(form,{...o,...target(.66),life:1.38}); break;
       case "shield": {
         play(form,{...o,r:.91,life:1.3*pace});
