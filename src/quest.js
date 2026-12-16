@@ -325,11 +325,20 @@ export function createQuests({
 
   /* Session 22 fix: defend / escape countdowns were initialised but never ticked. Defend succeeds when the timer runs out; escape fails (retry) when it does. */
   function diffFactor(){const d=window.__combat?.getState?.().difficulty||"Normal";return d==="Story"?1.25:d==="Hard"?0.82:1;}
+  /* Session 32: the frame delta is capped at 0.05 s, so on slow devices (under 20 fps) defend countdowns ran in slow motion
+     and "16s" could take much longer in real time. Defend steps now count real elapsed time, capped per tick at 1 s so a
+     backgrounded tab or a long stall can't skip the defend. Escape timers are unchanged. */
+  let lastDefendTick=0;
+  function defendStep(dt){
+    const t=performance.now(); const real=lastDefendTick?(t-lastDefendTick)/1000:dt; lastDefendTick=t;
+    return Math.max(dt, Math.min(real, 1));
+  }
   function tickTimers(dt){
-    if(!current || current.paused)return;
-    const obj=objective(); if(!obj || !(obj.type==="defend"||obj.type==="escape"))return;
+    if(!current || current.paused){lastDefendTick=0;return;}
+    const obj=objective(); if(!obj || !(obj.type==="defend"||obj.type==="escape")){lastDefendTick=0;return;}
+    if(obj.type!=="defend")lastDefendTick=0;
     if(!(current.remaining>0)){ if(current.timerDone)return; current.remaining=(obj.duration||obj.time||obj.limit||0)*diffFactor(); if(!(current.remaining>0))return; }
-    current.remaining-=dt;
+    current.remaining-= obj.type==="defend" ? defendStep(dt) : dt;
     if(current.remaining<=0){current.remaining=0;current.timerDone=true;if(obj.type==="defend"){toast("Objective complete",obj.text||obj.type);advance();}else retryObjective("time");}
   }
   function retryObjective(reason="retry") {
@@ -400,7 +409,7 @@ export function createQuests({
   function update(dt, playerPos) {
     if (!active || disposed) return;
     reconcileEnemies();
-    if(!document.body.classList.contains("story-busy"))tickTimers(dt); /* Session 22 fix: J is also Strike, so an open journal must not freeze defend/escape timers */
+    if(!document.body.classList.contains("story-busy"))tickTimers(dt); else lastDefendTick=0; /* Session 32: story scenes pause the real-time defend clock */ /* Session 22 fix: J is also Strike, so an open journal must not freeze defend/escape timers */
     if(!journal.hidden || document.body.classList.contains("story-busy"))return;
     const t = now() / 1000;
     for (const m of markerGroup.children) {
