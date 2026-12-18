@@ -3,16 +3,52 @@ import { applyTintHooks } from "./looktint.js";
 import { createHairStyles } from "./hairstyles.js";
 import { createOutfitStyles } from "./outfitstyle.js";
 
+/* Clean the painted brown laced socks off vivi_player's Body_00_SKIN texture so bare legs match skin tone cleanly. */
+function cleanBodySkinTexture(THREE, mat) {
+  const srcTex = mat?.map;
+  const img = srcTex?.image;
+  if (!img || !img.width || !img.height) return;
+  try {
+    const w = img.width, h = img.height;
+    const cv = document.createElement("canvas");
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext("2d");
+    ctx.drawImage(img, 0, 0, w, h);
+    // In vivi_player Body_00_SKIN (512x512), brown laced socks occupy x:[0..126] & x:[386..512], y:[406..512].
+    const sy0 = Math.floor(h * 0.66), sy1 = Math.floor(h * 0.735), sh = Math.max(4, sy1 - sy0);
+    const dy0 = Math.floor(h * 0.738);
+    const lw = Math.ceil(w * 0.252), rx = Math.floor(w * 0.748), rw = w - rx;
+    for (let y = dy0; y < h; y += sh) {
+      const dh = Math.min(sh, h - y);
+      ctx.drawImage(cv, 0, sy0, lw, dh, 0, y, lw, dh);
+      ctx.drawImage(cv, rx, sy0, rw, dh, rx, y, rw, dh);
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = srcTex.colorSpace;
+    tex.flipY = srcTex.flipY;
+    tex.wrapS = srcTex.wrapS;
+    tex.wrapT = srcTex.wrapT;
+    tex.needsUpdate = true;
+    mat.map = tex;
+    if ("shadeMultiplyTexture" in mat && mat.shadeMultiplyTexture) {
+      mat.shadeMultiplyTexture = tex;
+    }
+    mat.needsUpdate = true;
+  } catch {}
+}
+
 /* The Create avatar uses the dedicated crowd-quality player VRM. The procedural figure remains the fallback. */
 export async function loadCustomVrm({ THREE, getProceduralHair, GLTFLoader, VRMLoaderPlugin, VRMUtils, VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip }) {
   const loader = new GLTFLoader();
   loader.register(p => new VRMLoaderPlugin(p));
   loader.register(p => new VRMAnimationLoaderPlugin(p));
-  const [modelG, idleG, walkG, runG] = await Promise.all([
+  const [modelG, idleG, walkG, runG, shibuG, sakuG] = await Promise.all([
     loader.loadAsync("./assets/vrm/vivi_player.vrm"),
     loader.loadAsync("./assets/char/Idle_Loop.vrma"),
     loader.loadAsync("./assets/char/Walk_Loop.vrma"),
-    loader.loadAsync("./assets/char/Jog_Fwd_Loop.vrma")
+    loader.loadAsync("./assets/char/Jog_Fwd_Loop.vrma"),
+    loader.loadAsync("./assets/vrm/shibu_crowd.vrm").catch(() => null),
+    loader.loadAsync("./assets/vrm/saku_crowd.vrm").catch(() => null),
   ]);
   const vrm = modelG.userData.vrm;
   if (!vrm) throw new Error("vivi_player.vrm is not a VRM");
@@ -24,29 +60,47 @@ export async function loadCustomVrm({ THREE, getProceduralHair, GLTFLoader, VRML
     proxy.name = "lookAtQuaternionProxy";
     vrm.scene.add(proxy);
   }
+  const donorVrms = {};
+  for (const [key, g] of [["shibu", shibuG], ["saku", sakuG]]) {
+    const dv = g?.userData?.vrm;
+    if (dv) {
+      if (dv.meta?.metaVersion === "0") VRMUtils.rotateVRM0(dv);
+      dv.scene.updateMatrixWorld(true);
+      donorVrms[key] = dv;
+    }
+  }
+
   const group = new THREE.Group();
   group.name = "Create Your Own VRM";
   const box = new THREE.Box3().setFromObject(vrm.scene);
   const h = Math.max(0.1, box.max.y - box.min.y);
   const scale = 2.12 / h;
-  vrm.scene.scale.setScalar(scale);
-  vrm.scene.position.y = -box.min.y * scale;
   group.add(vrm.scene);
 
+  // Build outfit styles while vrm.scene is in unscaled T-pose so SkinnedMesh retargeting has exact bind poses,
+  // then scale vrm.scene and attach bone-anchored pieces.
+  vrm.scene.updateMatrixWorld(true);
+  const outfitStyles = createOutfitStyles({ THREE, vrm, group, donorVrms, scale, offsetY: -box.min.y * scale });
+
+  vrm.scene.scale.setScalar(scale);
+  vrm.scene.position.y = -box.min.y * scale;
+  group.updateMatrixWorld(true);
+  outfitStyles?.finalize?.();
+
   const hairStyles = createHairStyles({ THREE, vrm, group, getProceduralHair });
-  const outfitStyles = createOutfitStyles({ THREE, vrm, group });
   const owned = [];
   const tintMats = { iris: [], tops: [] };
   function applyLook(look = {}) {
     const hair = look.hairColor || "#292e3b", skin = look.skinTone || "#bd8461";
     const outfit = look.outfitPrimary || "#315b65", accent = look.outfitAccent || "#c7d9d2";
     vrm.scene.traverse(o => {
-      if (!o.isMesh && !o.isSkinnedMesh) return;
+      if ((!o.isMesh && !o.isSkinnedMesh) || o.userData.fgOutfitManaged) return;
       if (!o.userData.customOwnedMaterials) {
         const originals = [].concat(o.material);
         o.userData.customOwnedMaterials = originals.map(src => {
           const m = src.clone(); owned.push(m);
           m.userData.fgOrigColor = src.color ? src.color.clone() : null;
+          if (/Body_00_SKIN/.test(m.name || "")) cleanBodySkinTexture(THREE, m);
           return m;
         });
         o.material = Array.isArray(o.material) ? o.userData.customOwnedMaterials : o.userData.customOwnedMaterials[0];
@@ -101,6 +155,6 @@ export async function loadCustomVrm({ THREE, getProceduralHair, GLTFLoader, VRML
   }
   group.userData.vrmController = { update, state, vrm, fx };
   group.userData.applyLook = applyLook;
-  group.userData.dispose = () => { fx.clear(); mixer.stopAllAction(); owned.forEach(m => m.dispose()); };
+  group.userData.dispose = () => { fx.clear(); mixer.stopAllAction(); outfitStyles?.dispose?.(); owned.forEach(m => m.dispose()); };
   return group;
 }
