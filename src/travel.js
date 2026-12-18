@@ -119,7 +119,7 @@ export function createTravel({ THREE, scene, world, characterRoot, camera, contr
 @media(pointer:coarse){#fg-travel-btn kbd{display:none}#fg-travel-btn{bottom:calc(292px + env(safe-area-inset-bottom))}}`;
   document.head.append(css);
   const btn = document.createElement("button"); btn.id = "fg-travel-btn"; btn.hidden = true; btn.innerHTML = "<kbd>E</kbd> Travel"; document.body.append(btn);
-  let menu = null, fadeEl = null, trip = null, nearGate = null, hintShown = false, t = 0;
+  let menu = null, fadeEl = null, trip = null, nearGate = null, hintShown = false, hintReadyT = 0, t = 0;
 
   const outdoors = () => world.isActive?.() && !world.room;
   function blocked() {
@@ -189,7 +189,15 @@ export function createTravel({ THREE, scene, world, characterRoot, camera, contr
       btn.hidden = true; return;
     }
     if (!out) { btn.hidden = true; nearGate = null; closeMenu(); return; }
-    if (!(story?.busy?.() || document.body.classList.contains("story-busy"))) showHintOnce();
+    const flags = story?.flags?.();
+    const introDone = !!(flags && flags.has("intro_seen"));
+    const storyBusy = !!(story?.busy?.() || document.body.classList.contains("story-busy"));
+    if (introDone && !storyBusy) {
+      hintReadyT += dt;
+      if (hintReadyT >= 0.45) showHintOnce();
+    } else {
+      hintReadyT = 0;
+    }
     const P = characterRoot.position; nearGate = null;
     for (const g of gates) if (Math.hypot(P.x - g.place.gate[0], P.z - g.place.gate[1]) < 3.0) nearGate = g;
     btn.hidden = !nearGate || !!menu || blocked();
