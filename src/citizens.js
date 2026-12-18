@@ -51,9 +51,12 @@ function mulberry32(seed) {
 
 export function createCitizens({ THREE, scene, world, characterRoot, camera, combat }) {
   const isPhone = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700;
-  const count = isPhone ? 8 : 14;
-  const maxVisible = isPhone ? 2 : 8;
-  const maxRange = isPhone ? 23 : 42;
+  const count = isPhone ? 11 : 16;
+  /* Session 37: phone used to show at most 2 citizens, and the plaza walkers were
+     spawned on the lanes behind the follow camera, so phones saw an empty plaza.
+     Phones now keep up to 4 VRM citizens on screen. */
+  const maxVisible = isPhone ? 4 : 8;
+  const maxRange = isPhone ? 26 : 42;
   const rand = mulberry32(3636);
 
   const root = new THREE.Group();
@@ -118,6 +121,7 @@ export function createCitizens({ THREE, scene, world, characterRoot, camera, com
       speed: 0,
       pause: spec.kind === "walk" ? rand() * 1.5 : 0,
       flee: 0,
+      loop: !!spec.loop,
       fx: 0,
       fz: 0,
       side: 0,
@@ -130,19 +134,42 @@ export function createCitizens({ THREE, scene, world, characterRoot, camera, com
     });
   }
 
-  /* 1. Neon Plaza walkers & plaza social pair (right where the player spawns and explores) */
-  const plazaWalkSpots = [
-    [4.5, 9.5], [-6.5, 8.0], [9.5, -5.0], [-9.0, -7.5], [14.0, 14.0], [-14.0, 4.0]
+  /* 1. Neon Plaza walkers (Session 37).
+     The follow camera sits behind the spawn point (~z +10 looking toward -Z), so the
+     lanes on the +Z side of the plaza (toward S16 / L) are behind the camera at spawn.
+     Plaza walkers now patrol short closed loops on the open plaza floor in front of
+     the spawn camera, so 3-4 anime citizens are walking in view right away. */
+  function plazaLoop(points) {
+    const pts = [];
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i], b = points[(i + 1) % points.length];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const steps = Math.max(2, Math.round(len / 1.5));
+      for (let k = 0; k < steps; k++) {
+        const u = k / steps;
+        pts.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]);
+      }
+    }
+    lanes.push(pts);
+    return lanes.length - 1;
+  }
+  const plazaLoops = [
+    [[0.6, -1.2], [4.4, -2.4], [4.8, -6.4], [1.0, -7.2], [-0.2, -4.0]],
+    [[4.8, -1.0], [5.2, -5.4], [3.2, -8.6], [1.6, -5.0], [2.6, -1.6]],
+    [[-0.8, -3.0], [1.4, -6.6], [0.2, -9.6], [-1.8, -6.4]],
+    [[5.6, -3.6], [6.4, -8.0], [4.4, -10.6], [3.8, -6.4]],
+    [[-3.6, -4.6], [-2.4, -9.0], [-4.6, -12.0], [-5.6, -7.6]],
   ];
-  const nPlazaWalk = isPhone ? 2 : 5;
+  const nPlazaWalk = isPhone ? 4 : 5;
   for (let i = 0; i < nPlazaWalk; i++) {
-    const s = plazaWalkSpots[i % plazaWalkSpots.length];
-    const near = nearestLanePoint(s[0], s[1]);
-    if (near) addCitizen({ kind: "walk", district: "plaza", lane: near.li, pi: near.pi, x: near.p[0], z: near.p[1] });
+    const li = plazaLoop(plazaLoops[i % plazaLoops.length]);
+    const l = lanes[li];
+    const pi = Math.floor((i * 0.37 + 0.1) * l.length) % l.length;
+    addCitizen({ kind: "walk", district: "plaza", lane: li, pi, x: l[pi][0], z: l[pi][1], loop: true });
   }
 
-  /* Standing plaza greeter / passerby near Neon Plaza center-south */
-  addCitizen({ kind: "idle", district: "plaza", x: 3.2, z: 12.2, face: -2.4 });
+  /* Standing plaza greeter / passerby on the plaza floor in front of the spawn view */
+  addCitizen({ kind: "idle", district: "plaza", x: 0.4, z: -4.6, face: 0.6 });
 
   /* 2. Coil Market stall shoppers (-28, 8) */
   const browseSpots = [
@@ -413,6 +440,7 @@ export function createCitizens({ THREE, scene, world, characterRoot, camera, com
   const frustum = new THREE.Frustum();
   const projMat = new THREE.Matrix4();
   const sphere = new THREE.Sphere();
+  const ndc = new THREE.Vector3();
   const stats = { count: citizens.length, phone: isPhone, visible: 0, fleeing: 0, loaded: 0 };
   let tick = 0;
 
@@ -474,7 +502,10 @@ export function createCitizens({ THREE, scene, world, characterRoot, camera, com
           const dx = tgt[0] - c.x, dz = tgt[1] - c.z, d = Math.hypot(dx, dz);
           if (d < 0.45) {
             c.pi += c.dir;
-            if (c.pi >= l.length || c.pi < 0) {
+            if (c.loop && (c.pi >= l.length || c.pi < 0)) {
+              // Closed plaza loop: keep walking the same way around
+              c.pi = (c.pi + l.length) % l.length;
+            } else if (c.pi >= l.length || c.pi < 0) {
               c.dir = -c.dir;
               c.pi = Math.max(0, Math.min(l.length - 1, c.pi + c.dir * 2));
               c.pause = 0.8 + (c.i % 3) * 0.6;
@@ -524,7 +555,11 @@ export function createCitizens({ THREE, scene, world, characterRoot, camera, com
         if (dPlayer <= maxRange) {
           sphere.center.set(c.x, c.y + 0.9, c.z);
           sphere.radius = 1.3;
-          const inFrust = !camera || frustum.intersectsSphere(sphere);
+          /* Session 37: frustum alone counted citizens just off the narrow portrait
+             screen edges, and they used up the visible cap. Require the body centre to
+             land inside the screen (small margin) as well. */
+          if (camera) ndc.set(c.x, c.y + 0.9, c.z).project(camera);
+          const inFrust = !camera || (frustum.intersectsSphere(sphere) && Math.abs(ndc.x) < 1.04 && Math.abs(ndc.y) < 1.08 && ndc.z < 1);
           if (inFrust) candidates.push({ c, d: dPlayer });
         }
       }

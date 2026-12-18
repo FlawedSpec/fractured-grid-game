@@ -224,6 +224,42 @@ export function createTexturedHair(T, style, hairMaterial, tieMaterial) {
     }
   }
 
+
+  /* Session 37: back-of-head + nape coverage. The shared scalp cap is sized for the
+   * old procedural figure; on the VRM head its back surface sits inside the skull
+   * (skull back ~0.098 in head-bone units, cap back ~0.06), so from the
+   * behind-the-player camera every textured style showed a bare scalp dome under
+   * the style. This shell is authored in VRM head-bone space (origin at the head
+   * base, +Z = back of the head) and converted into the authored hair frame, so it
+   * sits just outside the skull from the crown down to the nape, fading out toward
+   * the temples and never reaching the face. */
+  function backShell(kind, seed = 0) {
+    const puff = kind === "puff";
+    const cy = 0.080, cz = -0.004;
+    const rx = puff ? 0.122 : 0.124, ry = 0.130, rz = puff ? 0.122 : 0.124;
+    const rows = 22, sides = 48;
+    const toAuthored = (x, y, z) => [-x / 0.53, 2.045 + (y - 0.078) / 0.43, -(z + 0.037) / 0.51];
+    ring(fiber, rows, sides, (a, v) => {
+      // a: 0 = back (+Z), +-PI = front (-Z)
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const back = Math.max(0, ca), side = Math.abs(sa), front = Math.max(0, -ca);
+      let pMax = 1.30 + 0.80 * Math.pow(back, 0.8) - 0.62 * Math.pow(front, 0.7) - 0.10 * side * front;
+      pMax += 0.05 * Math.cos(a * 5 + seed);
+      const p = mix(0.012, pMax, v), h = Math.sin(p);
+      const amp = kind === "cloud" ? 0.030 : kind === "twa" ? 0.018 : 0.010;
+      const bump = 1 + amp * Math.cos(a * 9 + p * 6 + seed) * Math.sin(p) + 0.008 * Math.cos(a * 17 - p * 11 + seed);
+      const rim = 1 - 0.05 * ease((v - 0.86) / 0.14);
+      const x = sa * h * rx * bump * rim;
+      const y = cy + Math.cos(p) * ry * bump;
+      const z = cz + ca * h * rz * bump * rim;
+      const band = ease(1 - Math.abs(p - 0.8) / 0.3) * (0.5 + 0.5 * Math.cos(a));
+      const value = Math.min(1.25, 0.90 + 0.18 * band + 0.03 * Math.cos(a * 13 + p * 3 + seed));
+      return [...toAuthored(x, y, z), value];
+    }, [...toAuthored(0, cy + ry, cz), 1], null);
+  }
+
+  backShell(style === "afro" ? "cloud" : style === "twa" ? "twa" : (style === "afro-puff" || style === "two-puffs") ? "puff" : "smooth", style.length * 0.37);
+
   const group = new T.Group();
   group.name = "Sculpted hair " + style;
   const base = fiber.mesh(hairMaterial,"sculptedHair");
