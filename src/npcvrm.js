@@ -205,6 +205,7 @@ export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
       action.play();
       const inst = { root, wrapper, mixer, vrm, id, phase: Math.random() * action.getClip().duration, started: false };
       pose(inst, 0);
+      groundVrmToFloor(wrapper, root, vrm);
       instances.push(inst);
       return inst;
     }
@@ -258,9 +259,40 @@ export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
     root.scale.setScalar(s);
     root.position.y = -box.min.y * s;
     wrapper.add(root);
+    groundVrmToFloor(wrapper, root, null);
     inst.wrapper = wrapper;
     instances.push(inst);
     return inst;
+  }
+  const _footPos = new THREE.Vector3();
+  function groundVrmToFloor(wrapper, root, vrm) {
+    wrapper.updateWorldMatrix(true, true);
+    let minToeY = Infinity;
+    let minFootY = Infinity;
+    if (vrm?.humanoid) {
+      for (const b of ["leftToes", "rightToes"]) {
+        const n = vrm.humanoid.getRawBoneNode?.(b);
+        if (n) { n.getWorldPosition(_footPos); if (_footPos.y < minToeY) minToeY = _footPos.y; }
+      }
+      for (const b of ["leftFoot", "rightFoot"]) {
+        const n = vrm.humanoid.getRawBoneNode?.(b);
+        if (n) { n.getWorldPosition(_footPos); if (_footPos.y < minFootY) minFootY = _footPos.y; }
+      }
+    } else {
+      root.traverse((o) => {
+        if (/Normalized/.test(o.name || "")) return;
+        if (/ToeBase/i.test(o.name || "")) { o.getWorldPosition(_footPos); if (_footPos.y < minToeY) minToeY = _footPos.y; }
+        else if (/_[LR]_Foot$/i.test(o.name || "")) { o.getWorldPosition(_footPos); if (_footPos.y < minFootY) minFootY = _footPos.y; }
+      });
+    }
+    // Toe bone sits ~0.032m above shoe sole; foot/ankle bone sits ~0.088m above shoe sole.
+    if (isFinite(minToeY)) {
+      const targetSole = minToeY - 0.032;
+      if (Math.abs(targetSole) > 0.008 && Math.abs(targetSole) < 0.35) root.position.y -= targetSole;
+    } else if (isFinite(minFootY)) {
+      const targetSole = minFootY - 0.088;
+      if (Math.abs(targetSole) > 0.008 && Math.abs(targetSole) < 0.35) root.position.y -= targetSole;
+    }
   }
   function pose(inst, delta) {
     inst.mixer.update(delta);
@@ -271,13 +303,23 @@ export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
     }
   }
 
-  /* Attach VRM bodies to story NPC records ({ def, parts }). Keeps placeholders on failure. */
+  /* Attach VRM bodies to story NPC records ({ def, parts }). Prioritizes nearest Neon Plaza NPCs first
+     and attaches each NPC immediately once its own base finishes loading (never stalls behind distant bases). */
   function attachAll(npcs, isActive) {
-    const jobs = npcs.filter((n) => n.def.kind === "figure" && n.parts?.fig);
+    const jobs = npcs
+      .filter((n) => n.def.kind === "figure" && n.parts?.fig)
+      .slice()
+      .sort((a, b) => {
+        const ra = a.def.room ? 1000 : 0, rb = b.def.room ? 1000 : 0;
+        const da = ra + Math.hypot((a.def.pos?.[0] || 0) - 2.6, (a.def.pos?.[1] || 0) - 3.1);
+        const db = rb + Math.hypot((b.def.pos?.[0] || 0) - 2.6, (b.def.pos?.[1] || 0) - 3.1);
+        return da - db;
+      });
     const run = async () => {
-      // fetch/parse each needed base once, in parallel; then clone per NPC
-      const need = [...new Set(jobs.map((n) => lookFor(n.def.id).base))];
-      await Promise.allSettled([loadIdle(), ...need.map(loadBase)]);
+      await loadIdle().catch(() => null);
+      // Kick off the nearest 3 plaza bases immediately in parallel, then attach each NPC as soon as its base is ready.
+      const firstBases = [...new Set(jobs.slice(0, 4).map((n) => lookFor(n.def.id).base))];
+      firstBases.forEach((k) => { loadBase(k).catch(() => {}); });
       for (const npc of jobs) {
         if (!isActive()) return;
         try {
@@ -290,6 +332,7 @@ export function createNpcVrmSystem({ THREE, GLTFLoader, VRMLoaderPlugin, VRMUtil
           stats.attached++;
         } catch (e) {
           console.warn("NPC VRM unavailable, keeping placeholder for", npc.def.id, e);
+          for (const child of npc.parts.fig.children) child.visible = true;
         }
         await new Promise((r) => setTimeout(r, 0)); // yield between NPCs
       }

@@ -144,12 +144,17 @@ export async function loadCustomVrm({ THREE, getProceduralHair, GLTFLoader, VRML
   actions.idle.setEffectiveWeight(1);
   let locomotion = 0;
   const state = { loco: 0, weights: { idle: 1, walk: 0, run: 0 } };
-  function update(delta, target = 0) {
-    locomotion += (target - locomotion) * (1 - Math.exp(-7 * delta));
+  function update(delta, target = 0, moveSpeed = 0) {
+    locomotion += (target - locomotion) * (1 - Math.exp(-10 * delta));
+    if (target === 0 && locomotion < 0.01) locomotion = 0;
     const overlay = fx.step(delta);
     const w = { idle: Math.max(0, 1 - locomotion) * (1 - overlay), walk: (locomotion <= 1 ? locomotion : Math.max(0, 2 - locomotion)) * (1 - overlay), run: Math.max(0, locomotion - 1) * (1 - overlay) };
     for (const k of Object.keys(actions)) actions[k].setEffectiveWeight(w[k]);
-    actions.walk.timeScale = 1.45; actions.run.timeScale = 1.35;
+    /* Match stride cadence to actual ground speed (Walk_Loop ~1.68 m/s, Jog_Fwd_Loop ~3.65 m/s at 2.12 m height). */
+    const walkScale = moveSpeed > 0.1 ? Math.max(0.85, Math.min(2.0, moveSpeed / 1.68)) : 1.65;
+    const runScale = moveSpeed > 0.1 ? Math.max(0.95, Math.min(1.85, moveSpeed / 3.65)) : 1.42;
+    actions.walk.timeScale = walkScale;
+    actions.run.timeScale = runScale;
     state.loco = locomotion; state.weights = w;
     mixer.update(delta); vrm.update(delta);
   }

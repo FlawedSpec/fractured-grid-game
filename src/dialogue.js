@@ -359,6 +359,9 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
         parts.fig=owl;
       } else {
         const built = buildToonFigure(THREE, def, toonGradient); holder.add(built.g); parts = built.tags; parts.fig = built.g;
+        if (!/[?&]npcvrm=off/.test(location.search)) {
+          for (const ch of built.g.children) ch.visible = false; // keep boxy placeholder hidden while anime VRM loads
+        }
         if (def.id === "kaizen") { // Kage waits at her side
           const wolf = createCompanionArt(THREE, toonGradient, { form: "hound", wolf: true, coat: "#566083", accent: "#59e8ff" });
           wolf.name = "Kage"; wolf.scale.set(1.2, 1.17, 1.29);
@@ -457,7 +460,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
         let diff = goal - npc.yaw; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
         npc.yaw += diff * (1 - Math.exp(-5 * delta));
         npc.parts.fig.rotation.y = npc.yaw;
-        npc.parts.fig.position.y = Math.sin(time * 1.6 + wp.x) * 0.012;
+        npc.parts.fig.position.y = npc.vrmInst ? 0 : Math.sin(time * 1.6 + wp.x) * 0.012;
         if (npc.parts.wolf) npc.parts.wolf.rotation.y = npc.yaw;
         if (npc.parts.book) npc.parts.book.position.y = 1.12 + Math.sin(time * 2) * 0.03;
         if (npc.parts.owl) npc.parts.owl.position.y = 1.72 + Math.sin(time * 3 + 1) * 0.015;
@@ -537,6 +540,6 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
     skip: () => endCutscene(),
     replayIntro: () => data && startCutscene("intro"),
     talkTo,
-    npcPositions: () => npcs.map((n) => ({ id: n.def.id, x: n.holder.position.x, z: n.holder.position.z }))
+    npcPositions: () => npcs.map((n) => ({ id: n.def.id, kind: n.def.kind, room: n.def.room || null, visible: !!n.holder.visible && (!n.vrmInst || !!n.vrmInst.wrapper.visible), x: n.holder.position.x, y: n.holder.position.y, z: n.holder.position.z }))
   };
 }

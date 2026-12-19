@@ -63,6 +63,36 @@ export function createCitizens({ THREE, scene, world, characterRoot, camera, com
   root.name = "Grid citizens";
   scene.add(root);
 
+  /* Session 40: Single-draw-call InstancedMesh soft contact shadows under player, visible citizens & visible outdoor NPCs. */
+  const MAX_SHADOWS = 32;
+  const shadowCanvas = document.createElement("canvas");
+  shadowCanvas.width = shadowCanvas.height = 64;
+  const sctx = shadowCanvas.getContext("2d");
+  const sgrad = sctx.createRadialGradient(32, 32, 3, 32, 32, 30);
+  sgrad.addColorStop(0, "rgba(10, 6, 22, 0.56)");
+  sgrad.addColorStop(0.55, "rgba(10, 6, 22, 0.28)");
+  sgrad.addColorStop(1, "rgba(10, 6, 22, 0)");
+  sctx.fillStyle = sgrad;
+  sctx.fillRect(0, 0, 64, 64);
+  const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+  const shadowGeo = new THREE.PlaneGeometry(1.18, 1.18);
+  shadowGeo.rotateX(-Math.PI / 2);
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: shadowTex,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const shadowMesh = new THREE.InstancedMesh(shadowGeo, shadowMat, MAX_SHADOWS);
+  shadowMesh.name = "Character contact shadows";
+  shadowMesh.frustumCulled = false;
+  shadowMesh.renderOrder = 2;
+  shadowMesh.count = 0;
+  root.add(shadowMesh);
+  const shadowDummy = new THREE.Object3D();
+
   /* ---------- walkway lanes from layout.js ---------- */
   const lanes = [];
   const laneDists = [];
@@ -400,6 +430,22 @@ export function createCitizens({ THREE, scene, world, characterRoot, camera, com
       r.quaternion.copy(nn.quaternion);
       if (hips) r.position.copy(nn.position);
     }
+    // Calibrate animated foot ground contact so soles sit flush on y = 0 (fixes VRM hips offset hover)
+    wrapper.updateWorldMatrix(true, true);
+    const footPos = new THREE.Vector3();
+    let minToeY = Infinity, minFootY = Infinity;
+    cloned.traverse((o) => {
+      if (/Normalized/.test(o.name || "")) return;
+      if (/ToeBase/i.test(o.name || "")) { o.getWorldPosition(footPos); if (footPos.y < minToeY) minToeY = footPos.y; }
+      else if (/_[LR]_Foot$/i.test(o.name || "")) { o.getWorldPosition(footPos); if (footPos.y < minFootY) minFootY = footPos.y; }
+    });
+    if (isFinite(minToeY)) {
+      const soleErr = minToeY - 0.028;
+      if (Math.abs(soleErr) > 0.006 && Math.abs(soleErr) < 0.30) cloned.position.y -= soleErr;
+    } else if (isFinite(minFootY)) {
+      const soleErr = minFootY - 0.082;
+      if (Math.abs(soleErr) > 0.006 && Math.abs(soleErr) < 0.30) cloned.position.y -= soleErr;
+    }
     inst.started = true;
     c.inst = inst;
     c.loading = false;
@@ -413,19 +459,29 @@ export function createCitizens({ THREE, scene, world, characterRoot, camera, com
     for (const c of citizens) buildVrmForCitizen(c);
   }
 
-  function setAnimMode(inst, mode) {
-    if (inst.mode === mode) return;
-    const prev = inst.actions[inst.mode];
-    const next = inst.actions[mode] || inst.actions.idle;
-    if (prev && prev !== next) prev.fadeOut(0.22);
-    if (next) {
-      next.reset();
-      next.setEffectiveTimeScale(mode === "walk" ? 1.05 : mode === "jog" ? 1.15 : 1.0);
-      next.setEffectiveWeight(1);
-      next.fadeIn(0.22);
-      next.play();
+  function setAnimMode(inst, mode, speed = 0) {
+    const cur = inst.actions[mode] || inst.actions.idle;
+    if (inst.mode !== mode) {
+      const prev = inst.actions[inst.mode];
+      if (prev && prev !== cur) prev.fadeOut(0.20);
+      if (cur) {
+        cur.enabled = true;
+        cur.setEffectiveWeight(1);
+        cur.fadeIn(0.20);
+        cur.play();
+      }
+      inst.mode = mode;
     }
-    inst.mode = mode;
+    if (cur) {
+      if (mode === "walk") {
+        /* Walk_Loop natural stride at ~1.6m citizen height is ~1.22 m/s -> scale cadence to ground speed */
+        cur.setEffectiveTimeScale(Math.max(0.75, Math.min(1.85, (speed || 1.45) / 1.22)));
+      } else if (mode === "jog") {
+        cur.setEffectiveTimeScale(Math.max(0.95, Math.min(1.9, (speed || 3.4) / 2.75)));
+      } else {
+        cur.setEffectiveTimeScale(1.0);
+      }
+    }
   }
 
   function poseInst(inst, dt) {
@@ -571,23 +627,43 @@ export function createCitizens({ THREE, scene, world, characterRoot, camera, com
     for (let i = 0; i < Math.min(candidates.length, maxVisible); i++) chosen.add(candidates[i].c);
 
     let visible = 0;
+    let sIdx = 0;
+    const putShadow = (x, y, z, scale) => {
+      if (sIdx >= MAX_SHADOWS) return;
+      shadowDummy.position.set(x, y + 0.018, z);
+      shadowDummy.scale.set(scale, 1, scale);
+      shadowDummy.updateMatrix();
+      shadowMesh.setMatrixAt(sIdx++, shadowDummy.matrix);
+    };
+    // 1. Player grounded contact shadow
+    const pyGround = world.heightAt ? world.heightAt(P.x, P.z) : 0;
+    putShadow(P.x, pyGround, P.z, 1.05);
+
     for (const c of citizens) {
       if (!c.inst) continue;
       const show = chosen.has(c);
       if (c.inst.wrapper.visible !== show) c.inst.wrapper.visible = show;
       if (!show) continue;
       visible++;
-      const mode = c.flee > 0 ? "jog" : c.speed > 0.22 ? "walk" : "idle";
-      setAnimMode(c.inst, mode);
-      const dPlayer = Math.hypot(P.x - c.x, P.z - c.z);
-      if (dPlayer > 22) {
-        if ((tick + c.i) % 3 === 0) poseInst(c.inst, step * 3);
-      } else if (dPlayer > 14) {
-        if ((tick + c.i) % 2 === 0) poseInst(c.inst, step * 2);
-      } else {
-        poseInst(c.inst, step);
+      const mode = c.flee > 0 ? "jog" : c.speed > 0.18 ? "walk" : "idle";
+      setAnimMode(c.inst, mode, c.speed);
+      /* Update every visible citizen's skeleton smoothly every frame (maxVisible <= 4 phone / 8 desktop) to eliminate stutter-glide. */
+      poseInst(c.inst, step);
+      putShadow(c.x, c.y, c.z, 0.92);
+    }
+
+    // 3. Visible outdoor Story NPCs contact shadows
+    const storyNpcs = window.__world?.story?.npcPositions?.();
+    if (storyNpcs) {
+      for (const n of storyNpcs) {
+        if (!n.visible || n.room || n.kind !== "figure") continue;
+        if (Math.hypot(P.x - n.x, P.z - n.z) <= maxRange + 8) {
+          putShadow(n.x, n.y || 0, n.z, 0.98);
+        }
       }
     }
+    shadowMesh.count = sIdx;
+    shadowMesh.instanceMatrix.needsUpdate = true;
 
     stats.visible = visible;
     stats.fleeing = fleeing;

@@ -302,7 +302,9 @@ export function createWorld({
     ui.hudHint.classList.remove("fade");
     window.clearTimeout(ui.hudHint.fadeTimer);
     ui.hudHint.fadeTimer = window.setTimeout(() => ui.hudHint.classList.add("fade"), 4200);
-    characterRoot.position.set(2.6, 0.2, 3.1);
+    const hEnter = region ? region.heightAt(2.6, 3.1) : 0;
+    heightNow = hEnter;
+    characterRoot.position.set(2.6, hEnter, 3.1);
     characterRoot.rotation.set(0, 0, 0);
     if (figure) {
       figure.rotation.set(0, 0, 0);
@@ -410,6 +412,7 @@ export function createWorld({
     right.set(-forward.z, 0, forward.x).normalize();
     const run = keys.has("shift") || (joystickPointer !== null && inputLength > 0.7);
     const speed = (run ? 5.2 : 2.8)*(ui.moveScale?.()??1);
+    let actualSpeed = 0;
     if (moving) {
       const nx = inputX / inputLength;
       const ny = inputY / inputLength;
@@ -422,6 +425,7 @@ export function createWorld({
       if (rr > RADIUS) { nextX *= RADIUS / rr; nextZ *= RADIUS / rr; }
       if (!collides(nextX, pz)) characterRoot.position.x = nextX;
       if (!collides(characterRoot.position.x, nextZ)) characterRoot.position.z = nextZ;
+      actualSpeed = delta > 1e-4 ? Math.hypot(characterRoot.position.x - px, characterRoot.position.z - pz) / delta : speed;
       const facingX = dx;
       const facingZ = dz;
       const targetYaw = Math.atan2(facingX, facingZ);
@@ -436,11 +440,11 @@ export function createWorld({
     const hTarget = interiors?.current ? 0 : region ? region.heightAt(characterRoot.position.x, characterRoot.position.z) : 0;
     heightNow += (hTarget - heightNow) * (1 - Math.exp(-14 * delta));
     if (Math.abs(hTarget - heightNow) > 1.5) heightNow = hTarget;
-    characterRoot.position.y = 0.2 + heightNow;
+    characterRoot.position.y = heightNow;
     region?.followShadow(characterRoot.position.x, characterRoot.position.z);
     animateRig(delta, time, moving, run);
-    figure?.userData.vrmController?.update(delta, moving ? (run ? 2 : 1) : 0);
-    desiredTarget.set(characterRoot.position.x, 1.85 + heightNow, characterRoot.position.z);
+    figure?.userData.vrmController?.update(delta, moving ? (run ? 2 : 1) : 0, actualSpeed);
+    desiredTarget.set(characterRoot.position.x, 1.65 + heightNow, characterRoot.position.z);
     controls.target.lerp(desiredTarget, 1 - Math.exp(-5 * delta));
     cameraOffset.copy(camera.position).sub(controls.target);
     if (cameraOffset.length() < 4 && !interiors?.current) cameraOffset.set(0, 1.6, 6); // interiors keep a closer follow camera

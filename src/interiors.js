@@ -48,7 +48,7 @@ export function createInteriors({THREE,group,region,characterRoot,camera,control
   function swap(room){const old=current;current=room;region.root.visible=!room;shell.visible=!room;setRoomLights(room);for(const r of Object.values(rooms))r.root.visible=r===room;story.setLocation(room?.id||null);label();const r=room||old;if(!r)return;/* Session 19 fix: spawn a little deeper inside; follow camera sits between the player and the door, looking into the room. */
     const inside=2.4; /* ~2.4 m inside the door: still within the "Enter the Shelter/Safehouse" goto radii (1.5) */
     const z=room?r.z-r.dir*inside:r.z+r.dir*1.3;
-    characterRoot.position.set(r.x,.2,z);label();
+    characterRoot.position.set(r.x,0,z);label();
     if(room)characterRoot.rotation.y=Math.atan2(0,-r.dir);
     controls.target.set(r.x,room?1.5:1.6,z);
     if(room)camera.position.set(r.x,3.05,r.z-r.dir*0.55);
