@@ -1,6 +1,6 @@
 /* Shared Lowline materials: toon (stepped) shading for everything solid, plus a soft cool rim light
    injected into MeshToonMaterial, unlit neon for signage/trim (feeds the bloom pass). */
-import { facadeTextures, shopTextures, signAtlas, wayfindingTexture, glowTexture, chalkTexture, runeCircle } from "./textures.js";
+import { facadeTextures, shopTextures, signAtlas, wayfindingTexture, glowTexture, chalkTexture, runeCircle, roofTileTexture, holoBannerTexture } from "./textures.js";
 
 export function makeMaterials(THREE, toonGradient) {
   const rimColor = { value: new THREE.Color("#6e9bd8") };
@@ -23,11 +23,17 @@ export function makeMaterials(THREE, toonGradient) {
   const signs = signAtlas(THREE);
   const glow = glowTexture(THREE);
   const wayfinding = wayfindingTexture(THREE);
+  const roofTexA = roofTileTexture(THREE, { base: "#272550", rib: "#14122b", hi: "#6b7cd9" });
+  const roofTexB = roofTileTexture(THREE, { base: "#1d4f63", rib: "#0f2c3a", hi: "#52d8d6" });
+  const holoTex = holoBannerTexture(THREE);
   const facade = (t, color) => toon(color, { map: t.map, emissive: "#ffffff", emissiveMap: t.emissive, emissiveIntensity: 1.0 }, 0.35);
   const M = {
     facade1: facade(f1, "#b9b0d8"), facade2: facade(f2, "#aab6dd"), facade3: facade(f3, "#d0aac0"),
     shop: toon("#ffffff", { map: shop.map, emissive: "#ffffff", emissiveMap: shop.emissive, emissiveIntensity: 1.6 }, 0.2),
     concrete: toon("#3a3150"), concreteDark: toon("#241d33"), roof: toon("#2b2440"),
+    roofTile: toon("#95a0e8", { map: roofTexA, emissive: "#1c1a42", emissiveIntensity: 0.35, side: THREE.DoubleSide }, 0.78),
+    roofJade: toon("#7be0df", { map: roofTexB, emissive: "#0d3540", emissiveIntensity: 0.35, side: THREE.DoubleSide }, 0.85),
+    holoBanner: new THREE.MeshBasicMaterial({ map: holoTex, color: new THREE.Color(1.45, 1.45, 1.45), side: THREE.DoubleSide }),
     metal: toon("#4b4664"), dark: toon("#16121f"), rust: toon("#6b4a52"),
     stone: toon("#2a2540", {}, 0.7), stoneLight: toon("#3d3558", {}, 0.6), monolith: toon("#231d36", { emissive: "#3b1460", emissiveIntensity: 0.25 }, 0.9), monolith2: toon("#30284a", { emissive: "#3b1460", emissiveIntensity: 0.2 }, 0.9),
     fabricAmber: toon("#d9862b", { emissive: "#7a3a05", emissiveIntensity: 0.35, side: THREE.DoubleSide }), fabricTeal: toon("#1f8f92", { side: THREE.DoubleSide }),

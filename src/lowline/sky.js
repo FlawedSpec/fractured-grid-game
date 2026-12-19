@@ -3,11 +3,11 @@
 export function createSky(THREE, { radius = 420, compact = false } = {}) {
   const uniforms = {
     uTime: { value: 0 },
-    uZenith: { value: new THREE.Color("#070b1c") },
-    uMid: { value: new THREE.Color("#172345") },
-    uHorizon: { value: new THREE.Color("#4a2d56") },
-    uGlowA: { value: new THREE.Color("#f357a0") },
-    uGlowB: { value: new THREE.Color("#60c9e8") },
+    uZenith: { value: new THREE.Color("#090d24") },
+    uMid: { value: new THREE.Color("#1e2b58") },
+    uHorizon: { value: new THREE.Color("#5c3266") },
+    uGlowA: { value: new THREE.Color("#ff66b2") },
+    uGlowB: { value: new THREE.Color("#52e3f5") },
     uMoonDir: { value: new THREE.Vector3(-0.42, 0.46, -0.78).normalize() }
   };
   const mat = new THREE.ShaderMaterial({

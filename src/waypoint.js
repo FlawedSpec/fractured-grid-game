@@ -4,7 +4,7 @@
    so the phone render budget is untouched. No text beyond the distance. */
 import * as THREE from "three";
 
-export function createWaypoint({ camera, characterRoot, quests, combat, world }) {
+export function createWaypoint({ camera, characterRoot, quests, combat, world, shrines }) {
   const style = document.createElement("style");
   style.textContent = `
 #fg-waypoint{position:fixed;left:0;top:0;z-index:22;pointer-events:none;display:none;flex-direction:column;align-items:center;gap:3px;transform:translate(-50%,-50%);will-change:transform;font-family:var(--fg-sans,sans-serif)}
@@ -34,6 +34,8 @@ export function createWaypoint({ camera, characterRoot, quests, combat, world })
     return npcCache.find(n => n.id === id) || null;
   }
   function target() {
+    const sg = shrines?.getGuideTarget?.();
+    if (sg) return { x: sg.x, z: sg.z };
     const st = quests.getState();
     const a = st.active;
     const obj = a && st.accepted?.[a.id]?.objective;

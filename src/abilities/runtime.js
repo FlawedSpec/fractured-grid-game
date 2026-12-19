@@ -2,7 +2,7 @@
    buildPowerDef(built, tier, eased) -> power def for combat.setLoadout; createRuntime(ctx, P) is created inside combat.js.
    Costs: hp_drain floors at 1 HP; every cast costs 20 EN unless energy_hog / fewer_charges is chosen. */
 import { createVfx } from "./vfx.js";
-export function buildPowerDef(built, tier = 1, eased = []) { return { ...built, tier, eased, colors: { main: built.tint, accent: built.tint }, key: "q", label: "A1", cooldown: 4, cost: 20 }; }
+export function buildPowerDef(built, tier = 1, eased = [], opts = {}) { const mastery = Math.max(0, Math.min(2, opts.mastery || 0)); const mScale = Math.pow(0.8, mastery); return { ...built, tier, eased, mastery, colors: { main: built.tint, accent: built.tint }, key: opts.key || "q", label: opts.label || "A1", cooldown: +(4 * mScale).toFixed(2), cost: Math.round(20 * mScale) }; }
 export function createRuntime(ctx, P) {
   let d = null, cd = 0, heat = 0, idle = 0, lock = 0, charges = 2, refill = 0, timers = {}, jobs = [], healCap = 0, why = "", sparkT = 0;
   const vfx = createVfx({ THREE: ctx.THREE, scene: ctx.scene });
@@ -122,13 +122,14 @@ export function createRuntime(ctx, P) {
     if (timers.lag) return false;
     const charge = level("fewer_charges");
     if (cd && !charge) { why = ""; return false; }
-    const en = level("energy_hog") ? severity("energy_hog", 35, 50) : charge ? 0 : 20, hp = severity("hp_drain", 8, 14);
+    const mScale = Math.pow(0.8, Math.max(0, Math.min(2, d?.mastery || 0)));
+    const en = Math.round((level("energy_hog") ? severity("energy_hog", 35, 50) : charge ? 0 : 20) * mScale), hp = Math.max(0, Math.round(severity("hp_drain", 8, 14) * mScale));
     if (charge && !charges) { why = "No charges"; return false; }
     if (P.en < en) { why = "Low energy"; return false; }
     if (P.hp <= hp) { why = "Too hurt"; return false; }
     P.en -= en; P.hp = Math.max(1, P.hp - hp);
-    if (charge) { charges--; if (!refill) refill = severity("fewer_charges", 12, 16); }
-    else cd = (level("long_cooldown") ? severity("long_cooldown", 9, 14) : 4) * (mod("swift") ? 0.8 : 1);
+    if (charge) { charges--; if (!refill) refill = severity("fewer_charges", 12, 16) * mScale; }
+    else cd = (level("long_cooldown") ? severity("long_cooldown", 9, 14) : 4) * (mod("swift") ? 0.8 : 1) * mScale;
     heat += severity("overheat", 34, 50); idle = 0; if (heat >= 100) { heat = 100; lock = 6; }
     timers.regen = level("energy_hog") ? 4 : 0;
     timers.slow = level("self_slow") ? (level("self_slow") === 2 ? 4 : 3) : 0;

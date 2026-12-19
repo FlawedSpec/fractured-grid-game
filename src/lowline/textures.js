@@ -182,3 +182,98 @@ export function wayfindingTexture(THREE) {
   });
   return tex(THREE,c,true,false);
 }
+
+/* Session 39: Cel-shaded glazed anime roof tiles (ribbed ceramic tile bands for sweeping eaves). */
+export function roofTileTexture(THREE, { base = "#26254a", rib = "#15142d", hi = "#4d5fa3" } = {}) {
+  const [c, g] = cv(256, 256);
+  g.fillStyle = base;
+  g.fillRect(0, 0, 256, 256);
+  // Horizontal overlapping tile courses
+  for (let y = 0; y < 256; y += 32) {
+    g.fillStyle = rib;
+    g.fillRect(0, y, 256, 5);
+    g.fillStyle = hi;
+    g.globalAlpha = 0.28;
+    g.fillRect(0, y + 5, 256, 4);
+    g.globalAlpha = 1;
+  }
+  // Vertical semicircular ridge ribs
+  for (let x = 0; x < 256; x += 32) {
+    g.fillStyle = rib;
+    g.fillRect(x, 0, 6, 256);
+    g.fillStyle = hi;
+    g.globalAlpha = 0.42;
+    g.fillRect(x + 6, 0, 5, 256);
+    g.globalAlpha = 1;
+  }
+  return tex(THREE, c);
+}
+
+/* Session 39: 4-column vertical neon-ink holo-banner atlas (abstract anime talisman/cyber motifs). */
+export function holoBannerTexture(THREE) {
+  const [c, g] = cv(512, 512);
+  const cols = [
+    { bg0: "#101b38", bg1: "#183358", ink: "#35e3ff", hi: "#e8fbff" }, // Cyan
+    { bg0: "#280f30", bg1: "#4a1746", ink: "#ff52b8", hi: "#ffe6f6" }, // Magenta
+    { bg0: "#2c1b12", bg1: "#4f2d14", ink: "#ffb84d", hi: "#fff4d6" }, // Amber
+    { bg0: "#0d2926", bg1: "#14493e", ink: "#34e89e", hi: "#e2fff4" }, // Emerald
+  ];
+  cols.forEach((p, idx) => {
+    const x0 = idx * 128;
+    const gr = g.createLinearGradient(x0, 0, x0, 512);
+    gr.addColorStop(0, p.bg0);
+    gr.addColorStop(0.5, p.bg1);
+    gr.addColorStop(1, p.bg0);
+    g.fillStyle = gr;
+    g.fillRect(x0, 0, 128, 512);
+
+    // Outer double border
+    g.strokeStyle = p.ink;
+    g.lineWidth = 4;
+    g.strokeRect(x0 + 8, 12, 112, 488);
+    g.strokeStyle = p.hi;
+    g.globalAlpha = 0.45;
+    g.lineWidth = 1.5;
+    g.strokeRect(x0 + 16, 22, 96, 468);
+    g.globalAlpha = 1;
+
+    // Top geometric crest diamond
+    const cx = x0 + 64;
+    g.fillStyle = p.ink;
+    g.beginPath();
+    g.moveTo(cx, 38); g.lineTo(cx + 24, 64); g.lineTo(cx, 90); g.lineTo(cx - 24, 64); g.closePath();
+    g.fill();
+    g.fillStyle = p.hi;
+    g.beginPath();
+    g.moveTo(cx, 48); g.lineTo(cx + 12, 64); g.lineTo(cx, 80); g.lineTo(cx - 12, 64); g.closePath();
+    g.fill();
+
+    // Stylized vertical neon-ink calligraphy-like abstract glyph bars
+    g.strokeStyle = p.hi;
+    g.lineWidth = 5;
+    g.lineCap = "round";
+    for (let k = 0; k < 5; k++) {
+      const gy = 132 + k * 66;
+      g.beginPath();
+      g.moveTo(cx - 26, gy);
+      g.lineTo(cx + 26, gy - 6);
+      g.moveTo(cx, gy - 14);
+      g.lineTo(cx, gy + 26);
+      if ((k + idx) % 2 === 0) {
+        g.moveTo(cx - 18, gy + 16);
+        g.lineTo(cx + 20, gy + 14);
+      } else {
+        g.moveTo(cx - 22, gy + 22);
+        g.lineTo(cx, gy + 6);
+        g.lineTo(cx + 22, gy + 22);
+      }
+      g.stroke();
+    }
+
+    // Bottom energy seal bars
+    g.fillStyle = p.ink;
+    g.fillRect(x0 + 26, 452, 76, 8);
+    g.fillRect(x0 + 38, 468, 52, 6);
+  });
+  return tex(THREE, c, true, false);
+}

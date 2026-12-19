@@ -1,5 +1,6 @@
 import { buildPlazaArt } from "./plaza_art.js";
 import { streetFace, routePost } from "./streetscape.js";
+import { pickDistrictStyle, addSweepingEave, addAnimeCrownRoof, addAnimeCanopy, addAnimeBalcony, addHoloBanner } from "./anime_arch.js";
 import { buildDistricts } from "./districts.js";
 /* Lowline / Neon Plaza: a radius-57 playable district around The Fracture with six landmarks,
    street-oriented cyberpunk blocks, wet reflective ground, boundary shutters and a layered skyline.
@@ -155,73 +156,71 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
   const signCell = (i) => { const n = 4, cx = i % n, cy = Math.floor(i / n) % n; return [[cx / n, 1 - (cy + 1) / n], [(cx + 1) / n, 1 - (cy + 1) / n], [(cx + 1) / n, 1 - cy / n], [cx / n, 1 - cy / n]]; };
   function building(f, w, d, h, opts = {}) {
     const fac = opts.facade || facades[Math.floor(rand() * 3)];
+    const seed = (Math.imul(Math.round(f.x * 7), 1013) ^ Math.imul(Math.round(f.z * 11), 6971)) >>> 0;
+    const style = pickDistrictStyle(f.x, f.z, seed);
     const ou = rand() * 8, ov = Math.floor(rand() * 8) / 8;
     const hw = w / 2, hd = d / 2;
     const shopH = opts.shutter ? 4 : 4.2;
-    // ground floor shops (recessed), pillars and an awning on the street side
+    // ground floor shops (recessed), timber/stone corner pillars, and sweeping anime storefront canopy
     B.box(f, -hw + 0.35, hw - 0.35, 0, shopH, -hd + 0.35, hd - 0.35, { side: opts.shutter ? "shutter" : "shop", top: null }, opts.shutter ? { band: [0.505, 0.745] } : { su: 16, sv: shopH, ou: Math.floor(rand() * 4) / 4, ov: 0 });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box(f, sx * hw - (sx > 0 ? 0.5 : 0), sx * hw + (sx < 0 ? 0.5 : 0), 0, shopH, sz * hd - (sz > 0 ? 0.5 : 0), sz * hd + (sz < 0 ? 0.5 : 0), "concreteDark", "unit");
-    B.box(f, -hw - 0.1, hw + 0.1, shopH, shopH + 0.45, -hd - 0.1, hd + 0.1, { side: "concrete", top: "roof" }, "unit");
-    if (!opts.shutter && rand() < 0.75) {
-      const mat = ["fabricTeal", "fabricRed", "fabricViolet", "fabricAmber"][Math.floor(rand() * 4)];
-      const aw = Math.min(w - 1, 3 + rand() * 4), ax = (rand() - 0.5) * (w - aw - 1);
-      const A = B.acc(mat);
-      A.quad(f.p(ax - aw / 2, 3.25, hd + 1.4), f.p(ax + aw / 2, 3.25, hd + 1.4), f.p(ax + aw / 2, 3.9, hd), f.p(ax - aw / 2, 3.9, hd), f.v(0, 0.9, 0.4));
-      B.box(f, ax - aw / 2, ax + aw / 2, 3.15, 3.25, hd + 1.3, hd + 1.45, neons[Math.floor(rand() * 4)], "unit");
+    // Stylized sweeping eave cornice above the ground floor instead of a flat slab
+    addSweepingEave(B, f, hw, hd, shopH - 0.15, style, { proj: 1.05, rise: 0.55, flare: 0.36, glow: true });
+    if (!opts.shutter) {
+      addAnimeCanopy(B, f, hw, hd, shopH - 0.08, style, seed);
+      streetFace(B, f, w, d, h);
     }
-    if (!opts.shutter) streetFace(B, f, w, d, h);
-    // upper tiers with setbacks
+    // upper tiers with setbacks + curved pagoda eaves + ornate anime balconies
     let y = shopH + 0.45, tw = w, td = d, tier = 0;
     const tiers = h > 16 ? 3 : h > 9 ? 2 : 1;
+    let lastTw = w, lastTd = d;
     while (tier < tiers && y < h - 1) {
       const top = tier === tiers - 1 ? h : y + (h - y) * (0.5 + rand() * 0.25);
       const x0 = -tw / 2, x1 = tw / 2, z0 = -td / 2, z1 = td / 2;
       B.box(f, x0, x1, y, top, z0, z1, { side: fac, top: "roof" }, { su: 19.2, sv: 25.6, ou: ou + tier * 0.37, ov });
-      B.box(f, x0 - 0.2, x1 + 0.2, top, top + 0.35, z0 - 0.2, z1 + 0.2, { side: "concrete", top: "roof" }, "unit");
-      // neon trim along the street edge of this tier
-      if (rand() < 0.7) B.box(f, x0 - 0.22, x1 + 0.22, top - 0.08, top + 0.02, z1 + 0.18, z1 + 0.26, neons[(tier + Math.floor(rand() * 4)) % 4], "unit");
-      // balconies on the street face
-      if (rand() < 0.55 && top - y > 6) {
-        for (let by = y + 3.2; by < top - 2; by += 3.2) {
-          if (rand() < 0.45) continue;
-          const bw = 2.2 + rand() * 1.6, bx = x0 + 1 + rand() * Math.max(0.1, tw - bw - 2);
-          B.box(f, bx, bx + bw, by - 0.12, by, z1, z1 + 1.1, { side: "concrete", top: "concreteDark" }, "unit");
-          B.box(f, bx, bx + bw, by, by + 0.95, z1 + 1.04, z1 + 1.1, "metal", "unit");
-          if (rand() < 0.4) B.box(f, bx + 0.2, bx + 0.9, by, by + 0.55, z1 + 0.15, z1 + 0.6, "metal", "unit");
+      // Intermediate tiers get sweeping upturned eaves; top tier gets full hip-and-gable anime crown below
+      if (tier < tiers - 1) {
+        addSweepingEave(B, f, tw / 2, td / 2, top - 0.1, style, { proj: 1.15, rise: 0.58, flare: 0.42, glow: rand() < 0.85 });
+      }
+      // Layered anime balconies with slatted railings & corner lanterns on the street face
+      if (rand() < 0.68 && top - y > 5.2) {
+        for (let by = y + 3.0; by < top - 2.0; by += 3.4) {
+          if (rand() < 0.42) continue;
+          const bw = Math.min(tw - 1.6, 2.5 + rand() * 1.8);
+          if (bw < 1.8) continue;
+          const bx = x0 + 0.8 + rand() * Math.max(0.1, tw - bw - 1.6);
+          addAnimeBalcony(B, f, bx, bw, by, z1, style);
         }
       }
-      // AC units and pipes on the sides
-      for (let k = 0; k < 3; k++) {
-        if (rand() < 0.4) continue;
-        const ay = y + 1 + rand() * (top - y - 2), az = z0 + 1 + rand() * (td - 2), sx = rand() < 0.5 ? -1 : 1;
-        B.box(f, sx * tw / 2 + (sx > 0 ? 0 : -0.6), sx * tw / 2 + (sx > 0 ? 0.6 : 0), ay, ay + 0.7, az, az + 0.9, { side: "metal", top: "concrete" }, "unit");
-      }
-      if (rand() < 0.6) { const px = x0 + 0.4 + rand() * (tw - 0.8); B.cyl(f, px, z0 - 0.18, 0.12, 0.12, 0, top, "rust", 6, false); }
-      y = top + 0.35; tier++;
-      tw = Math.max(4, tw - 1.2 - rand() * 2.2); td = Math.max(4, td - 1.2 - rand() * 2.2);
+      // Subtle pipes on the back/sides (less boxy AC clutter)
+      if (rand() < 0.45) { const px = x0 + 0.4 + rand() * (tw - 0.8); B.cyl(f, px, z0 - 0.18, 0.11, 0.11, 0, top, "rust", 6, false); }
+      lastTw = tw; lastTd = td;
+      y = top + 0.25; tier++;
+      tw = Math.max(4, tw - 1.2 - rand() * 2.0); td = Math.max(4, td - 1.2 - rand() * 2.0);
     }
-    // rooftop clutter
-    if (rand() < 0.6) B.cyl(f, (rand() - 0.5) * (tw - 2), (rand() - 0.5) * (td - 2), 1, 1, y, y + 2.2, "rust", 10);
-    if (rand() < 0.5) { const ax = (rand() - 0.5) * (tw - 1); B.cyl(f, ax, 0, 0.06, 0.03, y, y + 3 + rand() * 5, "metal", 5, false); B.box(f, ax - 0.12, ax + 0.12, y + 3, y + 3.2, -0.12, 0.12, "neonRed", "unit"); }
-    // vertical blade sign on a corner, facing along the street
-    if (rand() < 0.6 && h > 8) {
-      const sx = rand() < 0.5 ? -1 : 1, sh = 3 + rand() * Math.min(5, h - 7), sy = shopH + 1 + rand() * 2;
-      const xb = sx * (hw - 0.6); // paired external sign faces, clear of the backing
+    // Crown EVERY building with a curved hip-and-gable anime roofline (Where Winds Meet x Neo-Tokyo)
+    addAnimeCrownRoof(B, f, lastTw / 2, lastTd / 2, y - 0.25, style, seed);
+
+    // Tall vertical neon-ink holo-banners on prominent street-facing corners
+    if (!opts.shutter && h > 7.5 && rand() < 0.78) {
+      const side = rand() < 0.5 ? -1 : 1;
+      const bh = Math.min(5.2, Math.max(2.8, h - shopH - 2.2));
+      const by0 = shopH + 0.9;
+      addHoloBanner(B, f, hw, hd, by0, by0 + bh, side, style.bannerCol, style);
+    }
+    // Paired vertical blade sign on opposite corner for taller blocks
+    if (rand() < 0.48 && h > 9) {
+      const sx = rand() < 0.5 ? -1 : 1, sh = 2.8 + rand() * Math.min(4.2, h - 7), sy = shopH + 1.1 + rand() * 1.6;
+      const xb = sx * (hw - 0.55);
       const cell = Math.floor(rand() * 16);
       const blade = (x, flip) => {
-        const points = [[sy,hd+.2],[sy,hd+1.4],[sy+sh,hd+1.4],[sy+sh,hd+.2]];
-        const ord = flip?[1,0,3,2]:[0,1,2,3];
-        const n = f.v(flip?1:-1,0,0);
-        B.acc("sign").quad(...ord.map(i=>f.p(x,...points[i])), n, signCell(cell));
+        const points = [[sy, hd + .2], [sy, hd + 1.35], [sy + sh, hd + 1.35], [sy + sh, hd + .2]];
+        const ord = flip ? [1, 0, 3, 2] : [0, 1, 2, 3];
+        const n = f.v(flip ? 1 : -1, 0, 0);
+        B.acc("sign").quad(...ord.map(i => f.p(x, ...points[i])), n, signCell(cell));
       };
-      blade(xb-.065,false); blade(xb+.065,true);
-      B.box(f, sx * (hw - 0.6) - 0.06, sx * (hw - 0.6) + 0.06, sy - 0.1, sy + sh + 0.1, hd + 0.15, hd + 1.5, "dark", "unit");
-    }
-    // big billboard on the roof of taller blocks
-    if (rand() < 0.3 && h > 12) {
-      const bw = Math.min(tw - 1, 6), bh = bw * 0.6, uv = signCell(Math.floor(rand() * 16));
-      B.panel(f, -bw / 2, bw / 2, y + 0.6, y + 0.6 + bh, td / 2 - 0.5, "sign", uv);
-      B.box(f, -bw / 2 - 0.15, bw / 2 + 0.15, y, y + 0.6, td / 2 - 0.7, td / 2 - 0.55, "metal", "unit");
+      blade(xb - .065, false); blade(xb + .065, true);
+      B.box(f, sx * (hw - 0.55) - 0.06, sx * (hw - 0.55) + 0.06, sy - 0.1, sy + sh + 0.1, hd + 0.15, hd + 1.45, "dark", "unit");
     }
   }
 

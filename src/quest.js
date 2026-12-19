@@ -232,7 +232,7 @@ export function createQuests({
   }
   function renderTracker() {
     if (!active) { tracker.hidden = true; return; }
-    if (!current) { tracker.hidden=false; tracker.textContent="No quest tracked"; tracker.append(log); placeTracker(); return; }
+    if (!current) { tracker.hidden=false; tracker.innerHTML="<div>No quest tracked</div><div class=\"t-hint\" style=\"font-size:11px;opacity:.8;margin-top:4px;line-height:1.3\">Talk to a marked contact in Neon Plaza or visit a Resonance Shrine</div>"; tracker.append(log); placeTracker(); return; }
     tracker.hidden = false;
     const { def } = current;
     tracker.innerHTML = "";

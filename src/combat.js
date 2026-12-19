@@ -220,9 +220,45 @@ export function createCombat({
   };
 
   const runtime=createRuntime(ctx,P);
+  const extraRuntimes=[createRuntime(ctx,P),createRuntime(ctx,P)];
+  const slotDefs=[null,null,null];
+  let onLockedTap=null;
   const badge=btnSpecial.appendChild(Object.assign(document.createElement('span'),{className:'ab-badge'}));badge.style.display='none';
-  const lockedButtons=[2,3].map(i=>{const b=makeButton(cluster,{cls:'ability-lock a'+i,label:'🔒 A'+i,onPress:()=>{}});b.disabled=true;return b;});
-  function setLoadout(slots){if(!slots[0])return;powerDef=slots[0];COMBO=DEFAULT_COMBO;runtime.set(powerDef);btnSpecial.querySelector('.lbl').textContent='A1';btnSpecial.style.borderColor=powerDef.tint;keysHint.textContent='J Strike  Space Dodge  Q '+powerDef.name+'  R 🔒  T 🔒';}
+  const lockedButtons=[2,3].map((slotNum,idx)=>{
+    const b=makeButton(cluster,{cls:'ability-lock a'+slotNum,label:'🔒 A'+slotNum,onPress:()=>{
+      if(slotDefs[idx+1]) specialSlot(idx+1);
+      else onLockedTap?.(slotNum);
+    }});
+    b.dataset.slot=String(slotNum);
+    b.dataset.locked='1';
+    return b;
+  });
+  function setLoadout(slots){
+    if(!slots||!slots[0])return;
+    powerDef=slots[0];slotDefs[0]=slots[0];slotDefs[1]=slots[1]||null;slotDefs[2]=slots[2]||null;
+    COMBO=DEFAULT_COMBO;runtime.set(powerDef);
+    btnSpecial.querySelector('.lbl').textContent='A1';btnSpecial.style.borderColor=powerDef.tint;
+    for(let idx=0;idx<2;idx++){
+      const def=slotDefs[idx+1], b=lockedButtons[idx], slotNum=idx+2;
+      extraRuntimes[idx].set(def);
+      if(def){
+        b.classList.remove('ability-lock');b.classList.add('ability-slot');
+        b.dataset.locked='0';
+        b.querySelector('.lbl').textContent='A'+slotNum;
+        b.style.borderColor=def.tint;
+        b.title=def.name;
+      }else{
+        b.classList.add('ability-lock');b.classList.remove('ability-slot');
+        b.dataset.locked='1';
+        b.querySelector('.lbl').textContent='🔒 A'+slotNum;
+        b.style.borderColor='';
+        b.title='Locked — train at a Resonance Shrine';
+      }
+    }
+    const rTxt=slotDefs[1]?slotDefs[1].name:'🔒';
+    const tTxt=slotDefs[2]?slotDefs[2].name:'🔒';
+    keysHint.textContent='J Strike  Space Dodge  Q '+powerDef.name+'  R '+rTxt+'  T '+tTxt;
+  }
   function addFx(obj, life, update) {
     root.add(obj);
     const f = { obj, life, max: life, update };
@@ -711,7 +747,16 @@ export function createCombat({
       setTimeout(() => !disposed && addFx(g, 0.35, (f) => { mat.opacity = 0.5 * f.life / f.max; g.scale.setScalar(0.5 * f.life / f.max + 0.1); }), i * 45);
     }
   }
-  function special(){if(!active||paused||document.body.classList.contains('story-busy')||P.down>0)return;P.facing=player.rotation.y;if(runtime.cast()){floatText(tmp.set(player.position.x,2.3,player.position.z),powerDef.name);onEvent({type:'special',power:powerDef.id});}else if(runtime.why){floatText(tmp.set(player.position.x,2.3,player.position.z),runtime.why);}}
+  function specialSlot(idx){
+    if(!active||paused||document.body.classList.contains('story-busy')||P.down>0)return;
+    const rt=idx===0?runtime:extraRuntimes[idx-1];
+    const def=idx===0?powerDef:slotDefs[idx];
+    if(!def){onLockedTap?.(idx+1);return;}
+    P.facing=player.rotation.y;
+    if(rt.cast()){floatText(tmp.set(player.position.x,2.3,player.position.z),def.name);onEvent({type:'special',power:def.id});}
+    else if(rt.why){floatText(tmp.set(player.position.x,2.3,player.position.z),rt.why);}
+  }
+  function special(){specialSlot(0);}
   function playerStruck(dmg, e) {
     if(runtime.shield)return false;
     if (P.power?.blocks) {
@@ -798,7 +843,7 @@ export function createCombat({
     time = t ?? time + dt;
     const realDt=dt;
     if(hitstop>0){hitstop=Math.max(0,hitstop-dt);tickPools(dt);updateFloatText(dt);kick=Math.max(0,kick-dt*1.1);return;}
-    runtime.tick(dt);
+    runtime.tick(dt);extraRuntimes[0].tick(dt);extraRuntimes[1].tick(dt);
     // player timers
     P.iframes = Math.max(0, P.iframes - dt);
     if (P.decoy) P.decoy.t -= dt;
@@ -855,6 +900,16 @@ export function createCombat({
     btnSpecial.title=`Heat ${Math.round(runtime.heat)} · Charges ${runtime.charges}`;
     if(badge){const t=runtime.badge;if(badge.textContent!==t){badge.textContent=t;badge.style.display=t?'block':'none';}}
     btnSpecial.classList.toggle("off", runtime.locked || runtime.cd > 0);
+    for(let idx=0;idx<2;idx++){
+      const def=slotDefs[idx+1], b=lockedButtons[idx], rt=extraRuntimes[idx];
+      if(def){
+        b.querySelector(".cd").style.transform=`scaleY(${Math.min(1,rt.cd/(def.cooldown||4))})`;
+        b.classList.toggle("off", rt.locked || rt.cd > 0);
+      }else{
+        b.querySelector(".cd").style.transform="scaleY(0)";
+        b.classList.remove("off");
+      }
+    }
     btnDodge.querySelector(".cd").style.transform = `scaleY(${P.dodgeCD / 0.85})`;
     placeBars();
   }
@@ -871,6 +926,8 @@ export function createCombat({
     if (k === "j") attack();
     else if (k === " " || k === "k") { event.preventDefault(); dodge(); }
     else if (k === (powerDef.key || "q")) special();
+    else if (k === "r") specialSlot(1);
+    else if (k === "t") specialSlot(2);
   };
   window.addEventListener("keydown", onKey);
   let clickStart = null;
@@ -890,7 +947,7 @@ export function createCombat({
     keysHint.hidden = !(active && !touch);
     document.getElementById("fg-actions")?.classList.toggle("on", touch && active);
     if (active) { P.hp = P.maxHp; P.down = 0; down.classList.remove("on"); P.facing = player.rotation.y;  }
-    else { runtime.set(null); clearEnemies(); P.power?.dispose?.(); P.power = null; down.classList.remove("on"); while (dmgLayer.length) dmgLayer.pop().node.remove(); }
+    else { runtime.set(null); extraRuntimes[0].set(null); extraRuntimes[1].set(null); clearEnemies(); P.power?.dispose?.(); P.power = null; down.classList.remove("on"); while (dmgLayer.length) dmgLayer.pop().node.remove(); }
   }
   function setCharacter(id) {
     powerDef = POWERS[id] || powerDef;
@@ -902,7 +959,7 @@ export function createCombat({
     if (lumi) { root.remove(lumi); lumi = null; }
   }
   function dispose() {
-    disposed = true; runtime.dispose();lockedButtons.forEach(b=>b.remove());
+    disposed = true; runtime.dispose();extraRuntimes.forEach(r=>r.dispose());lockedButtons.forEach(b=>b.remove());
     window.removeEventListener("keydown", onKey);
     if (canvas) { canvas.removeEventListener("pointerdown", onPointerDown); canvas.removeEventListener("pointerup", onPointerUp); }
     clearEnemies();
@@ -913,9 +970,9 @@ export function createCombat({
     for (const o of owned) o.dispose?.();
   }
   return {
-    getShake: () => kick, update, setActive, setPaused, spawn, spawnDrones, onQuestEvent, attack, dodge, special, damagePlayer: (n, from) => damagePlayer(n, from), setCharacter, setLoadout, getMoveScale:()=>runtime.move, clearEnemies, setDifficulty, setCheckpoint, getCheckpoint, clearAmbient, dispose,
+    getShake: () => kick, update, setActive, setPaused, spawn, spawnDrones, onQuestEvent, attack, dodge, special, specialSlot, setOnLockedTap: (fn) => { onLockedTap = fn; }, damagePlayer: (n, from) => damagePlayer(n, from), setCharacter, setLoadout, getMoveScale:()=>runtime.move, clearEnemies, setDifficulty, setCheckpoint, getCheckpoint, clearAmbient, dispose,
     getState: () => ({
-      hp: P.hp, en: P.en, combo: P.combo, dodging: P.dodgeT > 0, iframes: P.iframes, down: P.down > 0, power: !!P.power, specialCD: P.specialCD, ability:{cd:runtime.cd,heat:runtime.heat,charges:runtime.charges,locked:runtime.locked,lag:runtime.lag,shield:runtime.shield,move:runtime.move},
+      hp: P.hp, en: P.en, combo: P.combo, dodging: P.dodgeT > 0, iframes: P.iframes, down: P.down > 0, power: !!P.power, specialCD: P.specialCD, ability:{cd:runtime.cd,heat:runtime.heat,charges:runtime.charges,locked:runtime.locked,lag:runtime.lag,shield:runtime.shield,move:runtime.move}, abilitySlots:{a1:!!slotDefs[0],a2:!!slotDefs[1],a3:!!slotDefs[2],mastery:slotDefs[0]?.mastery||0},
       difficulty, checkpoint:{x:checkpoint.x,z:checkpoint.z}, enemies: enemies.map((e) => ({ id: e.id, type:e.type, hp: e.hp, state: e.state, x: e.x, z: e.z, alert:e.alert, patrol:e.patrol }))
     })
   };

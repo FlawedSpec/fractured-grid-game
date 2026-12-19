@@ -27,6 +27,7 @@ import { createWaypoint } from "./waypoint.js";
 import { createCitizens } from "./citizens.js";
 import { createTravel } from "./travel.js";
 import { createMinimap } from "./minimap.js";
+import { createShrines } from "./shrines.js";
 import { createCombat } from "./combat.js";
 
 const canvas = document.querySelector("#scene");
@@ -532,7 +533,7 @@ window.addEventListener("keydown", (event) => {
 
 const previewVfx=createVfx({THREE,scene});
 const builder=mountBuilder({preview(b){previewVfx.clear();const ry=characterRoot.rotation.y;previewVfx.demo(b.form,{x:characterRoot.position.x,z:characterRoot.position.z,fx:Math.sin(ry),fz:Math.cos(ry),tint:b.tint});},onConfirm(){refreshAbilities();}});
-function refreshAbilities(){abilities.evaluate(quests.getState().done,msg=>{const n=document.createElement('div');n.className='fg-hud fg-toast big';n.textContent=msg;n.style.cssText='position:fixed;top:22%;left:50%;transform:translateX(-50%);z-index:40;text-align:center;max-width:86vw';document.body.append(n);setTimeout(()=>n.remove(),4000);},costs=>[...costs].sort((a,b)=>b.level-a.level)[0].id);const a=abilities.getState();if(a.created)combat.setLoadout([buildPowerDef(a.abilities.a1,a.tiers.a1,a.eased.a1),null,null]);}
+function refreshAbilities(){abilities.evaluate(quests.getState().done,msg=>{const n=document.createElement('div');n.className='fg-hud fg-toast big';n.textContent=msg;n.style.cssText='position:fixed;top:22%;left:50%;transform:translateX(-50%);z-index:40;text-align:center;max-width:86vw';document.body.append(n);setTimeout(()=>n.remove(),4000);},costs=>[...costs].sort((a,b)=>b.level-a.level)[0].id);const a=abilities.getState();if(a.created){const m=a.mastery||0;combat.setLoadout([buildPowerDef(a.abilities.a1,a.tiers.a1,a.eased.a1,{key:'q',label:'A1',mastery:m}),a.abilities.a2?buildPowerDef(a.abilities.a2,a.tiers.a2||1,a.eased.a2||[],{key:'r',label:'A2',mastery:m}):null,a.abilities.a3?buildPowerDef(a.abilities.a3,a.tiers.a3||1,a.eased.a3||[],{key:'t',label:'A3',mastery:m}):null]);}}
 window.__abilities={getState:abilities.getState,evaluate:refreshAbilities,setBuild:abilities.setBuild};
 setSelectedCharacter();refreshAbilities();await loadVrmFromQuery();
 window.__world = world; window.__renderer = renderer; window.__scene = scene;
@@ -541,11 +542,13 @@ window.__controls = controls;
 window.__characterRoot = characterRoot;
 window.__customVrm = () => customVrm;
 window.__quests = quests;
-const waypoint = createWaypoint({ camera, characterRoot, quests, combat, world });
+const shrines = createShrines({ THREE, scene, world, characterRoot, toonGradient, abilities, onAttuned: () => refreshAbilities() }); /* Session 39: Resonance Shrines */
+combat.setOnLockedTap((slotNum) => shrines.guideToSlot(slotNum));
+const waypoint = createWaypoint({ camera, characterRoot, quests, combat, world, shrines });
 window.__combat = combat;
 const citizens = createCitizens({ THREE, scene, world, characterRoot, camera, combat }); /* Session 33: ambient citizens */
 const travel = createTravel({ THREE, scene, world, characterRoot, camera, controls, story: world.story }); /* Session 34: transit gates + enter markers */
-const minimap = createMinimap({ world, characterRoot, camera, quests, combat }); /* Session 36: live minimap */
+const minimap = createMinimap({ world, characterRoot, camera, quests, combat, shrines }); /* Session 36: live minimap */
 const clock = new THREE.Clock();
 const initialY = characterRoot.position.y;
 function resize() {
@@ -607,6 +610,7 @@ function animate() {
   waypoint?.update(); /* Session 31: quest guide marker / edge arrow */
   citizens.update(delta); /* Session 33: citizens of the Grid */
   travel.update(delta); /* Session 34: transit gates + enter markers */
+  shrines.update(delta, time); /* Session 39: Resonance Shrines */
   minimap.update(delta); /* Session 36: live minimap */
   creatorFraming.update(); /* Session 28: frames the creator preview; clears the view offset once the world is active */
   if (world.isActive()) {

@@ -24,7 +24,7 @@ const DISTRICT_ZONES = [
   { id: "skyrail", name: "Skyrail Steps", x: 37, z: -23, r: 8, fill: "rgba(91,224,204,0.11)", stroke: "rgba(91,224,204,0.42)", label: "" },
 ];
 
-export function createMinimap({ world, characterRoot, camera, quests, combat }) {
+export function createMinimap({ world, characterRoot, camera, quests, combat, shrines }) {
   const style = document.createElement("style");
   style.textContent = `
 #fg-minimap{position:fixed;right:max(14px,env(safe-area-inset-right));top:144px;z-index:18;width:162px;display:none;flex-direction:column;align-items:stretch;gap:4px;padding:6px;border-radius:14px;background:rgba(13,9,24,0.78);border:1px solid rgba(72,232,236,0.48);box-shadow:0 8px 26px rgba(0,0,0,0.42),inset 0 0 14px rgba(72,232,236,0.1);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);pointer-events:auto;user-select:none;transition:width .18s ease}
@@ -199,6 +199,43 @@ body:has(#fg-travel-menu) #fg-minimap{display:none!important}
       ctx.lineWidth = 1.2;
       ctx.strokeRect(-4, -4, 8, 8);
       ctx.restore();
+    }
+
+    // Resonance Shrines (glowing gold/emerald double-diamonds, dimmed + check when attuned)
+    const shrineList = shrines?.list?.() || [];
+    const guided = shrines?.getGuideTarget?.();
+    for (const s of shrineList) {
+      const [sx, sy] = toCanvas(s.x, s.z, W);
+      ctx.save();
+      ctx.translate(sx, sy);
+      if (guided && guided.id === s.id) {
+        const pulse = 1 + Math.sin(pulseT * 6) * 0.28;
+        ctx.beginPath();
+        ctx.arc(0, 0, 10 * pulse, 0, Math.PI * 2);
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = s.attuned ? "rgba(255,255,255,0.28)" : s.color;
+      ctx.shadowColor = s.color;
+      ctx.shadowBlur = s.attuned ? 2 : 9;
+      ctx.fillRect(-5, -5, 10, 10);
+      ctx.strokeStyle = s.attuned ? s.color : "#ffffff";
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(-5, -5, 10, 10);
+      ctx.restore();
+      if (s.attuned) {
+        ctx.save();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(sx - 3, sy);
+        ctx.lineTo(sx - 0.5, sy + 2.5);
+        ctx.lineTo(sx + 3.5, sy - 2.5);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // Story NPCs (violet dots)
