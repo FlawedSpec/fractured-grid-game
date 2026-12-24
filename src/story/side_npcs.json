@@ -565,6 +565,51 @@
       "speaker": "shelter_keeper",
       "text": "Received. Still sealed.",
       "end": true
+    },
+    "skyrail_practice_offer": {
+      "speaker": "roof_runner",
+      "text": "You learned the route. Next, learn your own ability. Head up to the Skyrail deck and use it three times.",
+      "next": "skyrail_practice_choice"
+    },
+    "skyrail_practice_choice": {
+      "speaker": "player",
+      "text": "Practice up on the deck?",
+      "choices": [
+        {
+          "text": "I'll train.",
+          "next": "skyrail_practice_accept"
+        },
+        {
+          "text": "Not now.",
+          "next": "skyrail_practice_decline"
+        }
+      ]
+    },
+    "skyrail_practice_accept": {
+      "speaker": "player",
+      "text": "I'll train.",
+      "end": true,
+      "set": {
+        "quest_skyrail_practice_started": true
+      },
+      "event": {
+        "questStart": "skyrail_practice"
+      }
+    },
+    "skyrail_practice_decline": {
+      "speaker": "player",
+      "text": "Not now.",
+      "end": true
+    },
+    "skyrail_practice_complete": {
+      "speaker": "roof_runner",
+      "text": "Good practice. Keep training it, and your ability grows with you.",
+      "next": "skyrail_practice_complete2"
+    },
+    "skyrail_practice_complete2": {
+      "speaker": "player",
+      "text": "I'll keep training.",
+      "end": true
     }
   },
   "flags": {
@@ -585,6 +630,9 @@
     "white_eye_patrol_exchange": false,
     "quest_missing_beat_started": false,
     "missing_beat_complete": false,
-    "missing_beat_exchange": false
+    "missing_beat_exchange": false,
+    "quest_skyrail_practice_started": false,
+    "skyrail_practice_complete": false,
+    "skyrail_practice_exchange": false
   }
 }

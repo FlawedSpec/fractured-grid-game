@@ -1,0 +1,45 @@
+{
+  "id": "skyrail_practice",
+  "title": "Skyrail Practice",
+  "zone": "Skyrail Steps",
+  "summary": "Roof Runner wants to see your own ability in practice on the Skyrail deck.",
+  "giver": "roof_runner",
+  "requires": [
+    "above_the_noise"
+  ],
+  "npcs": {
+    "roof_runner": {
+      "name": "Roof Runner",
+      "x": 28.0,
+      "z": -12.0,
+      "color": "#48e8ec"
+    }
+  },
+  "objectives": [
+    {
+      "type": "goto",
+      "x": 37,
+      "z": -23,
+      "r": 3.2,
+      "text": "Climb the Skyrail Steps to the deck"
+    },
+    {
+      "type": "cast",
+      "x": 37,
+      "z": -23,
+      "r": 5.5,
+      "count": 3,
+      "text": "Use your ability on the deck",
+      "hint": "Stand on the Skyrail deck and use your ability"
+    },
+    {
+      "type": "talk",
+      "npc": "roof_runner",
+      "text": "Report back to Roof Runner"
+    }
+  ],
+  "reward": {
+    "text": "Ability training: Tier III (after Tier II)"
+  },
+  "complete": "Ability training complete"
+}

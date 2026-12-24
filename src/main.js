@@ -28,6 +28,8 @@ import { createCitizens } from "./citizens.js";
 import { createTravel } from "./travel.js";
 import { createMinimap } from "./minimap.js";
 import { createShrines } from "./shrines.js";
+import { createAmbient } from "./lowline/ambient.js";
+import { createLowlineSound } from "./lowline/sound.js"; /* Session 44 */
 import { createCombat } from "./combat.js";
 
 const canvas = document.querySelector("#scene");
@@ -385,6 +387,7 @@ function routeEvent(ev) {
     return;
   }
   combat.onQuestEvent(ev);
+  if (ev.type === "special") quests.notify({ type: "cast", power: ev.power }); /* Session 41: ability training objective */
   if (ev.type === "defeat") quests.notify({...ev,quest:questEnemyIds.has(ev.id)?spawnOwner:null});
   if(ev.type==="playerDown") quests.notify({type:"objectiveFailed",reason:"playerDown"});
   if(ev.type==="spotted") quests.notify(ev);
@@ -459,14 +462,14 @@ enterButton.addEventListener("click", async () => {
   if (customVrm) customVrm.visible = figure === customVrm;
   worldCharacter.textContent = characterName;
   bodyElement.classList.add("world-mode");
-  await Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order","listening_wall","knowledge_shared","heat_of_the_hunt","not_alone","permission_to_leave","i_chose", COMPANION_QUEST].map(id=>quests.load("./src/quests/"+id+".json")));
+  await Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order","listening_wall","knowledge_shared","heat_of_the_hunt","not_alone","permission_to_leave","i_chose", "skyrail_practice", COMPANION_QUEST].map(id=>quests.load("./src/quests/"+id+".json")));
   world.enter({ figure, characterName });
   lastCombatRoom=world.room;
   refreshAbilities();
   combat.setCheckpoint({x:2.6,z:3.1},null); syncDifficulty();
   combat.setActive(true);
   quests.setActive(true);
-  Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order","listening_wall","knowledge_shared","heat_of_the_hunt","not_alone","permission_to_leave","i_chose", COMPANION_QUEST].map(id=>quests.load("./src/quests/"+id+".json"))).then(([def]) => {
+  Promise.all(["cracked_signal","spare_light","offline_delivery","names_under_paint","above_the_noise","white_eye_patrol","missing_beat","missing_glyph","unfinished_sentence","false_footprints","a_voice_not_an_order","listening_wall","knowledge_shared","heat_of_the_hunt","not_alone","permission_to_leave","i_chose", "skyrail_practice", COMPANION_QUEST].map(id=>quests.load("./src/quests/"+id+".json"))).then(([def]) => {
     refreshAbilities();
     syncStoryFlags(def, quests.getState());
     queueResumeSpawn(def, quests.getState());
@@ -546,6 +549,8 @@ const shrines = createShrines({ THREE, scene, world, characterRoot, toonGradient
 combat.setOnLockedTap((slotNum) => shrines.guideToSlot(slotNum));
 const waypoint = createWaypoint({ camera, characterRoot, quests, combat, world, shrines });
 window.__combat = combat;
+const ambient = createAmbient({ THREE, scene, world, characterRoot, combat }); /* Session 42: ambient routines + reactive world states */
+const lowlineSound = createLowlineSound({ world, characterRoot }); /* Session 44: Lowline sound layer */
 const citizens = createCitizens({ THREE, scene, world, characterRoot, camera, combat }); /* Session 33: ambient citizens */
 const travel = createTravel({ THREE, scene, world, characterRoot, camera, controls, story: world.story }); /* Session 34: transit gates + enter markers */
 const minimap = createMinimap({ world, characterRoot, camera, quests, combat, shrines }); /* Session 36: live minimap */
@@ -609,6 +614,8 @@ function animate() {
   }
   waypoint?.update(); /* Session 31: quest guide marker / edge arrow */
   citizens.update(delta); /* Session 33: citizens of the Grid */
+  ambient.update(delta, time); /* Session 42 */
+  lowlineSound.update(delta); /* Session 44 */
   travel.update(delta); /* Session 34: transit gates + enter markers */
   shrines.update(delta, time); /* Session 39: Resonance Shrines */
   minimap.update(delta); /* Session 36: live minimap */

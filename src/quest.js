@@ -131,7 +131,7 @@ export function createQuests({
     if (!current) return;
     const obj = objective();
     if (!obj) return;
-    if (obj.type === "goto" || obj.type === "stealth" || obj.type === "escape") {
+    if (obj.type === "goto" || obj.type === "stealth" || obj.type === "escape" || obj.type === "cast") {
       const g = new THREE.Group();
       g.position.set(obj.x, heightAt(obj.x,obj.z), obj.z);
       const beam = new THREE.Mesh(beamGeo, glowMat("#b84cff", 0.28));
@@ -140,7 +140,9 @@ export function createQuests({
       ring.rotation.x = Math.PI / 2;
       ring.scale.setScalar(obj.r ?? 1.6);
       ring.position.y = 0.05;
-      g.add(beam, ring);
+      /* Session 41: a cast objective marks the spot the player must stand in to use their ability, so the tall beam
+         stood right over the player (worst in phone landscape). Cast markers show only the ring. */
+      if (obj.type === "cast") g.add(ring); else g.add(beam, ring);
       g.userData = { kind: "goto", ring, beam };
       markerGroup.add(g);
       current.markers.push(g);
@@ -192,7 +194,7 @@ export function createQuests({
   }
   function describe(obj, index) {
     let text = obj.text || obj.type;
-    if (obj.type === "collect" || obj.type === "defeat" || obj.type === "defend") {
+    if (obj.type === "collect" || obj.type === "defeat" || obj.type === "defend" || obj.type === "cast") {
       const have = index === current.step ? current.progress : index < current.step ? obj.count : 0;
       text += ` (${Math.min(have, obj.count)}/${obj.count})`;
     }
@@ -350,6 +352,7 @@ export function createQuests({
     toast("Retry",reason==="spotted"?"Spotted — return to the approach and try again":"Objective reset. Try again.",false,2600);
     buildMarkers(); renderTracker(); writeSave(); reconcileEnemies();
   }
+  let lastCastHint = -1e9;
   function notify(event) {
     if (!event || disposed) return;
     if (event.type === "questStart") { start(event.id ?? event.quest); return; }
@@ -366,6 +369,12 @@ export function createQuests({
     if(event.type==="objectiveFailed" && (obj.type==="defend"||obj.type==="defeat"||obj.type==="stealth"||obj.type==="escape"||obj.type==="goto")){retryObjective(event.reason||"attempt failed");return;}
     if(event.type==="spotted" && obj.type==="stealth"){retryObjective("spotted");return;}
     if(obj.type==="defend" && event.type==="defeat" && event.quest===current.def.id && obj.enemy===event.enemy && event.id!=null && !current.collected.includes(event.id)){current.collected.push(event.id);current.progress++;renderTracker();writeSave();return;}
+    /* Session 41: training objective. Counts ability casts made while standing inside the marked practice ring. */
+    if(obj.type==="cast" && event.type==="cast"){
+      const pp = window.__characterRoot?.position;
+      if(!pp || Math.hypot(pp.x-obj.x, pp.z-obj.z) > (obj.r ?? 4)){ if(now() - lastCastHint > 2500){ lastCastHint = now(); toast("Training", obj.hint || "Step into the marked ring to practise"); } return; }
+      progressBy(); return;
+    }
     if(event.type!==obj.type && !(["stealth","escape"].includes(obj.type)&&event.type==="goto"))return;
     if(obj.type==="defeat" && enemyOwner===current && event.quest===current.def.id && obj.enemy===event.enemy && event.id!=null && !current.collected.includes(event.id)){current.collected.push(event.id);progressBy();}
     else if(obj.type==="collect" && obj.item===event.item && event.quest===current.def.id && event.id!=null && !current.collected.includes(event.id)){current.collected.push(event.id);progressBy();}

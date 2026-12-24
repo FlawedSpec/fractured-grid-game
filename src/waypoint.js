@@ -42,7 +42,7 @@ export function createWaypoint({ camera, characterRoot, quests, combat, world, s
     if (!obj) return null;
     const p = characterRoot.position;
     const near = (list) => list.reduce((b, q) => !b || Math.hypot(q.x - p.x, q.z - p.z) < Math.hypot(b.x - p.x, b.z - p.z) ? q : b, null);
-    if (["goto", "stealth", "escape"].includes(obj.type) && Number.isFinite(obj.x)) return { x: obj.x, z: obj.z, room: obj.room };
+    if (["goto", "stealth", "escape", "cast"].includes(obj.type) && Number.isFinite(obj.x)) return { x: obj.x, z: obj.z, room: obj.room };
     if (obj.type === "collect") {
       const left = st.accepted?.[a.id]?.collectLeft;
       if (left?.length) { const q = near(obj.ordered ? left.slice(0, 1) : left); return { x: q.x, z: q.z, room: obj.room }; }

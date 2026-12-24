@@ -2,6 +2,8 @@ import { buildPlazaArt } from "./plaza_art.js";
 import { streetFace, routePost } from "./streetscape.js";
 import { pickDistrictStyle, addSweepingEave, addAnimeCrownRoof, addAnimeCanopy, addAnimeBalcony, addHoloBanner } from "./anime_arch.js";
 import { buildDistricts } from "./districts.js";
+import { buildLandmarks } from "./landmarks.js";
+import { buildDressing } from "./dressing.js"; /* Session 43 */
 /* Lowline / Neon Plaza: a radius-57 playable district around The Fracture with six landmarks,
    street-oriented cyberpunk blocks, wet reflective ground, boundary shutters and a layered skyline.
    buildLowline(...) -> { root, colliders, heightAt, update(dt, t, camera), env, reflectHide, landmarks, anchors, dispose } */
@@ -689,7 +691,10 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
     // sweeping scan cone
     const cone = new THREE.Mesh(new THREE.ConeGeometry(3.2, 9, 24, 1, true), softBeam(THREE, new THREE.Color("#cfe0ff").multiplyScalar(0.09)));
     cone.geometry.translate(0, -4.5, 0); const pivot = new THREE.Group(); pivot.position.copy(eye.position); pivot.add(cone); cone.rotation.x = 0.0; root.add(pivot);
-    eyeSweep = (t) => { pivot.rotation.set(0.55, t * 0.5, 0); ring.rotation.set(Math.PI / 2 + Math.sin(t) * 0.2, t * 0.7, 0); };
+    eyeSweep = (t) => { if (api.eyeQuiet) { /* Session 42: White Eye Patrol cleared, the sweep stops and the eye dims */
+        pivot.rotation.set(0.55, 0, 0); if (cone.visible) cone.visible = false; eye.material.color.set("#8a94a8"); ring.rotation.set(Math.PI / 2, 0, 0); return; }
+        if (!cone.visible) { cone.visible = true; eye.material.color.set("#eef4ff").multiplyScalar(1.8); }
+        pivot.rotation.set(0.55, t * 0.5, 0); ring.rotation.set(Math.PI / 2 + Math.sin(t) * 0.2, t * 0.7, 0); };
     // recessed combat pocket behind the corner (around -42,-30 and -37,-22): L-shaped walls, hazard paint, barricades
     const pk = new Frame(-43, -32, 0.35);
     B.box(pk, -6, 6, 0, 5, -4.5, -4, { side: "concreteDark", top: "roof" }, "unit");
@@ -913,15 +918,21 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
     for (const f of particleSystems) f(dt, t);
     eyeSweep?.(t);
     pennants.forEach((p, i) => { p.rotation.x = Math.sin(t * 3 + i) * 0.35; });
-    pulseRings.forEach((r, i) => { const k = ((t * 0.5 + i / 3) % 1); r.scale.setScalar(1 + k * 1.4); r.material.opacity = 1 - k; });
+    pulseRings.forEach((r, i) => { if (api.rigSteady) { /* Session 42: Missing Beat done, the rig pulses steadily */
+        const w = 0.5 + 0.5 * Math.sin(t * 2.2 - i * 0.9); r.scale.setScalar(1 + w * 0.35); r.material.opacity = 0.55 + 0.45 * w; return; }
+        const k = ((t * 0.5 + i / 3) % 1); r.scale.setScalar(1 + k * 1.4); r.material.opacity = 1 - k; });
     // keep the moon shadow box around the camera target
   }
   function setReflection(target, matrix, on) { groundU.tRefl.value = target; groundU.mRefl.value = matrix; groundU.uReflOn.value = on ? 1 : 0; }
   function followShadow(x, z) { moon.position.set(x - 18, 30, z - 26); moon.target.position.set(x, 0, z); moon.target.updateMatrixWorld(); }
   function dispose() { root.removeFromParent(); root.traverse((o) => { o.geometry?.dispose?.(); }); for (const o of owned) o.dispose?.(); }
   buildDistricts(THREE,root,colliders);
-  return {
+  buildLandmarks(THREE,root,colliders);
+  const dressing = buildDressing(THREE, root, colliders, toonGradient); /* Session 43: Lowline dressing */
+  const api = {
     root, colliders, heightAt, update, env, setReflection, followShadow, moon, ground, reflectHide: [ground, outerGround],
-    landmarks: LANDMARKS, paths: PATHS, anchors, buildings: placed.length, dispose
+    dressing, landmarks: LANDMARKS, paths: PATHS, anchors, buildings: placed.length, dispose,
+    eyeQuiet: false, rigSteady: false /* Session 42 reactive states */
   };
+  return api;
 }

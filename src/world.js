@@ -445,7 +445,12 @@ export function createWorld({
     animateRig(delta, time, moving, run);
     figure?.userData.vrmController?.update(delta, moving ? (run ? 2 : 1) : 0, actualSpeed);
     desiredTarget.set(characterRoot.position.x, 1.65 + heightNow, characterRoot.position.z);
+    const targetYBefore = controls.target.y;
     controls.target.lerp(desiredTarget, 1 - Math.exp(-5 * delta));
+    /* Session 41: coming down from the Skyrail deck the follow target drops, but the camera kept its old height, so the
+       view turned into a dark overhead shot. Carry the camera down with the target when the player descends. */
+    const targetDrop = controls.target.y - targetYBefore;
+    if (targetDrop < 0 && !interiors?.current) camera.position.y += targetDrop;
     cameraOffset.copy(camera.position).sub(controls.target);
     if (cameraOffset.length() < 4 && !interiors?.current) cameraOffset.set(0, 1.6, 6); // interiors keep a closer follow camera
     desiredCamera.copy(controls.target).add(cameraOffset);

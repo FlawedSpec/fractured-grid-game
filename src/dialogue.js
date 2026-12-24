@@ -160,7 +160,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
       if(turnIn)return turnIn;
       if(state?.available?.includes(COMPANION_QUEST)||state?.accepted?.[COMPANION_QUEST])return COMPANION_QUEST;
     }
-        if(id==="cipher")return done.includes("listening_wall")?"knowledge_shared":done.includes("unfinished_sentence")?"listening_wall":done.includes("missing_glyph")?"unfinished_sentence":done.includes("cracked_signal")?"missing_glyph":npc.def.quest;if(done.includes("cracked_signal")){if(id==="kaizen")return done.includes("heat_of_the_hunt")?"not_alone":done.includes("false_footprints")?"heat_of_the_hunt":"false_footprints";if(id===(isEcho7?"lumi":"echo7"))return done.includes("permission_to_leave")?"i_chose":done.includes("a_voice_not_an_order")?"permission_to_leave":"a_voice_not_an_order";}return npc?.def.quest;}
+        if(id==="cipher")return done.includes("listening_wall")?"knowledge_shared":done.includes("unfinished_sentence")?"listening_wall":done.includes("missing_glyph")?"unfinished_sentence":done.includes("cracked_signal")?"missing_glyph":npc.def.quest;if(done.includes("cracked_signal")){if(id==="kaizen")return done.includes("heat_of_the_hunt")?"not_alone":done.includes("false_footprints")?"heat_of_the_hunt":"false_footprints";if(id===(isEcho7?"lumi":"echo7"))return done.includes("permission_to_leave")?"i_chose":done.includes("a_voice_not_an_order")?"permission_to_leave":"a_voice_not_an_order";}if(id==="roof_runner"&&done.includes("above_the_noise")&&flags.has("above_the_noise_exchange"))return "skyrail_practice"; /* Session 41 */ return npc?.def.quest;}
   const sub = (s) => (s || "").replaceAll("{{player}}", playerName);
   const speakerOf = (id) => data.speakers[id] || { name: id, color: "#c98bff" };
 
@@ -332,7 +332,7 @@ export function createStory({ THREE, group, camera, controls, characterRoot, too
     for (const original of data.npcs) {
  const def=playerKey==="custom"&&original.id==="echo7"?{...original,pos:[-3,-9]}:original;
       if (playerKey!=="custom"&&(def.hideFor === playerKey || (def.showFor && def.showFor !== playerKey))) continue;
-      const holder = new THREE.Group(); holder.position.set(def.pos[0], heightAt(...def.pos), def.pos[1]);
+      const holder = new THREE.Group(); holder.position.set(def.pos[0], heightAt(...def.pos), def.pos[1]); holder.userData.npcId = def.id; /* Session 42: lets ambient routines find a resident */
       let parts = {};
       if (def.kind === "orb") {
         const orb = outlined(new THREE.SphereGeometry(0.2, 16, 12), toon(def.tint, { emissive: def.tint, emissiveIntensity: 1.6 }), holder, 1.12);

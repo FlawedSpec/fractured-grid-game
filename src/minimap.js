@@ -20,8 +20,11 @@ const DISTRICT_ZONES = [
   { id: "market", name: "Coil Market", x: -28, z: 8, r: 11, fill: "rgba(255,82,184,0.17)", stroke: "#ff52b8", label: "MARKET" },
   { id: "relay", name: "Relay Galleries", x: 60, z: -4, r: 11, fill: "rgba(255,184,77,0.20)", stroke: "#ffb84d", label: "RELAY" },
   { id: "transit", name: "Transit Court", x: 30, z: 54, r: 11, fill: "rgba(52,232,158,0.20)", stroke: "#34e89e", label: "TRANSIT" },
-  { id: "lantern", name: "Lantern Court", x: 24, z: 29, r: 9, fill: "rgba(184,116,255,0.11)", stroke: "rgba(184,116,255,0.45)", label: "" },
-  { id: "skyrail", name: "Skyrail Steps", x: 37, z: -23, r: 8, fill: "rgba(91,224,204,0.11)", stroke: "rgba(91,224,204,0.42)", label: "" },
+  { id: "lantern", name: "Lantern Court", x: 24, z: 29, r: 9, fill: "rgba(255,190,110,0.16)", stroke: "rgba(255,201,120,0.6)", label: "LANTERN" },
+  { id: "skyrail", name: "Skyrail Steps", x: 37, z: -23, r: 8, fill: "rgba(91,224,204,0.14)", stroke: "rgba(91,224,204,0.6)", label: "SKYRAIL" },
+  /* Session 41: Memory Wall and Glasswatch Lane labelled on the minimap */
+  { id: "wall", name: "Memory Wall", x: -15, z: -25, r: 7, fill: "rgba(200,180,255,0.14)", stroke: "rgba(214,200,255,0.6)", label: "MEMORY" },
+  { id: "glasswatch", name: "Glasswatch Lane", x: -40, z: -28, r: 8, fill: "rgba(230,236,255,0.10)", stroke: "rgba(230,236,255,0.55)", label: "GLASSWATCH" },
 ];
 
 export function createMinimap({ world, characterRoot, camera, quests, combat, shrines }) {
@@ -111,7 +114,7 @@ body:has(#fg-travel-menu) #fg-minimap{display:none!important}
     if (!obj) return null;
     const p = characterRoot.position;
     const near = (list) => list.reduce((b, q) => !b || Math.hypot(q.x - p.x, q.z - p.z) < Math.hypot(b.x - p.x, b.z - p.z) ? q : b, null);
-    if (["goto", "stealth", "escape"].includes(obj.type) && Number.isFinite(obj.x)) return { x: obj.x, z: obj.z };
+    if (["goto", "stealth", "escape", "cast"].includes(obj.type) && Number.isFinite(obj.x)) return { x: obj.x, z: obj.z };
     if (obj.type === "collect") {
       const left = st.accepted?.[a.id]?.collectLeft;
       if (left?.length) { const q = near(obj.ordered ? left.slice(0, 1) : left); return { x: q.x, z: q.z }; }

@@ -10,8 +10,8 @@ export function createRuntime(ctx, P) {
   const severity = (id, a, b) => { const l = level(id); return l === 2 ? b : a * l; };
   const mod = (m) => d.modifier === m;
   const duration = (n) => n * (mod("lingering") ? 1.5 : 1);
-  const size = (n) => n * (d.tier === 2 ? 1.1 : 1) * (mod("wide") ? 1.3 : mod("focused") ? 0.75 : 1);
-  const damage = (n) => n * (d.tier === 2 ? 1.25 : 1) * (mod("focused") ? 1.3 : 1);
+  const size = (n) => n * (d.tier >= 3 ? 1.2 : d.tier === 2 ? 1.1 : 1) * (mod("wide") ? 1.3 : mod("focused") ? 0.75 : 1);
+  const damage = (n) => n * (d.tier >= 3 ? 1.45 : d.tier === 2 ? 1.25 : 1) * (mod("focused") ? 1.3 : 1);
   const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const ground = () => ctx.player?.position?.y != null ? ctx.player.position.y - .2 : 0;
   const list = () => { const a = []; ctx.eachEnemy((e) => a.push(e)); return a; };
