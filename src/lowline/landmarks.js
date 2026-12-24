@@ -59,6 +59,12 @@ export function buildLandmarks(T, root, colliders) {
       B(px, 0.12, pz, 0.62, 0.24, 0.62, stone);
     }
     B(x, h + 0.05, z, span + 0.5, 0.3, 0.42, dark);
+    // Session 45: tall sightline beacon finials so each district signature reads from Neon Plaza & phone portrait
+    for (const s of [-1, 1]) {
+      const px = x + ux * s * span / 2, pz = z + uz * s * span / 2;
+      B(px, h + 1.05, pz, 0.12, 1.9, 0.12, accent, false, true);
+      B(px, h + 2.08, pz, 0.24, 0.18, 0.24, accent, false, true);
+    }
     // rotate beam: art() boxes are axis aligned, so draw the beam as posts segments is fine for small spans
     const tex = makeSignTexture(T, text, sub, accent);
     addBoard(x, h - 0.62, z, rotY, Math.min(span - 0.6, 4.0), 1.1, tex);
@@ -73,6 +79,9 @@ export function buildLandmarks(T, root, colliders) {
     addBoard(x, 3.95, z, rotY, 3.4, 0.95, tex);
     beam(x, 3.95, z, rotY, 3.5, 1.03, 0.06, '#140e24');
     B(x, 3.5, z, 0.12, 0.3, 0.12, accent, false, true);
+    // Session 45: tall sightline finial needle above signpost
+    B(x, 5.2, z, 0.1, 1.45, 0.1, accent, false, true);
+    B(x, 6.0, z, 0.22, 0.16, 0.22, accent, false, true);
   }
 
   function guideStrip(pA, pB, col, step = 3.0, offset = 1.15) {

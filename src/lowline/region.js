@@ -3,7 +3,8 @@ import { streetFace, routePost } from "./streetscape.js";
 import { pickDistrictStyle, addSweepingEave, addAnimeCrownRoof, addAnimeCanopy, addAnimeBalcony, addHoloBanner } from "./anime_arch.js";
 import { buildDistricts } from "./districts.js";
 import { buildLandmarks } from "./landmarks.js";
-import { buildDressing } from "./dressing.js"; /* Session 43 */
+import { buildDressing } from "./dressing.js";
+import { buildHorizon } from "./horizon.js"; /* Session 43 */
 /* Lowline / Neon Plaza: a radius-57 playable district around The Fracture with six landmarks,
    street-oriented cyberpunk blocks, wet reflective ground, boundary shutters and a layered skyline.
    buildLowline(...) -> { root, colliders, heightAt, update(dt, t, camera), env, reflectHide, landmarks, anchors, dispose } */
@@ -844,50 +845,9 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
   particles(quality === "high" ? 140 : 70, (i) => { const s = steamSources[i % steamSources.length]; return [s[0] + (rand() - 0.5) * 0.4, s[1], s[2] + (rand() - 0.5) * 0.4]; }, new THREE.Color("#ffcf9a").multiplyScalar(0.5), 1.4, 0.35, [0.4, 3.2, 0.2], 3.5);
   particles(quality === "high" ? 160 : 80, () => { const a = rand() * Math.PI * 2, r = 2 + rand() * 9; return [F.x + Math.cos(a) * r, 0.5 + rand() * 6, F.z + Math.sin(a) * r * 0.8]; }, new THREE.Color("#c88bff").multiplyScalar(1.2), 0.08, 0.7, [0, 1.2, 0], 8);
 
-  /* ---------------- distant skyline: three hazy layers, megatowers with neon crowns ---------------- */
-  {
-    const S = new Builder(THREE);
-    const towers = [];
-    const layers = [[95, 140, 60, 28, 70, 0.35], [150, 220, 70, 40, 120, 0.6], [240, 330, 55, 60, 170, 0.8]];
-    for (const [r0, r1, n, hmin, hmax, haze] of layers) {
-      for (let i = 0; i < n; i++) {
-        const a = rand() * Math.PI * 2, r = r0 + rand() * (r1 - r0), x = Math.cos(a) * r, z = Math.sin(a) * r;
-        const w = 10 + rand() * 18, d = 10 + rand() * 18, h = hmin + rand() * (hmax - hmin);
-        towers.push([x, z, w, d, h, haze, a]);
-      }
-    }
-    // hero megatowers framing the Fracture view (north) and the east
-    towers.push([-38, -150, 26, 26, 210, 0.45, 0, true], [46, -190, 22, 22, 170, 0.55, 0, true], [150, -70, 24, 24, 160, 0.55, 0, true], [-140, 60, 26, 26, 150, 0.6, 0, true], [90, 150, 22, 22, 140, 0.6, 0, true]);
-    const colors = [];
-    for (const [x, z, w, d, h, haze, a, hero] of towers) {
-      const f = new Frame(x, z, Math.atan2(-x, -z));
-      const before = S.acc("sky").p.length;
-      S.box(f, -w / 2, w / 2, 0, h, -d / 2, d / 2, { side: "sky", top: "sky" }, { su: 19.2 * 1.6, sv: 25.6 * 1.6, ou: rand() * 4, ov: rand() });
-      if (hero) {
-        S.box(f, -w / 2 + 3, w / 2 - 3, h, h + 25, -d / 2 + 3, d / 2 - 3, { side: "sky", top: "sky" }, { su: 30, sv: 40 });
-        for (let k = 0; k < 4; k++) S.box(f, -w / 2 + 2.6, w / 2 - 2.6, h + 5 + k * 5, h + 5.6 + k * 5, -d / 2 + 2.6, d / 2 - 2.6, ["neonPink", "neonCyan", "neonViolet", "neonPink"][k], "unit");
-        S.cyl(f, 0, 0, 0.6, 0.2, h + 25, h + 60, "neonRed", 6);
-        S.panel(f, -w / 2 + 1, w / 2 - 1, h * 0.55, h * 0.55 + w * 0.7, d / 2 + 0.5, "sign", signCell(Math.floor(rand() * 16)));
-      } else if (rand() < 0.35) {
-        S.box(f, -w / 2, w / 2, h - 1.2, h - 0.6, d / 2, d / 2 + 0.3, ["neonPink", "neonCyan", "neonViolet"][Math.floor(rand() * 3)], "unit");
-      }
-      const after = S.acc("sky").p.length;
-      for (let i = before; i < after; i += 3) colors.push(haze, 0, 0);
-    }
-    S.acc("sky").c = colors;
-    const skyMat = new THREE.MeshBasicMaterial({ map: M.facade1.emissiveMap, color: "#ffffff", vertexColors: true, fog: false });
-    skyMat.onBeforeCompile = (sh) => {
-      sh.uniforms.uHaze = { value: new THREE.Color("#262847") };
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vH;").replace("#include <project_vertex>", "#include <project_vertex>\nvH = (modelMatrix * vec4(transformed,1.0)).y;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uHaze; varying float vH;")
-        .replace("#include <color_fragment>", `float hz = vColor.r; vec3 baseC = vec3(0.035, 0.025, 0.07) + diffuseColor.rgb * 0.9;
-          float lowHaze = 1.0 - smoothstep(0.0, 90.0, vH);
-          diffuseColor.rgb = mix(baseC, uHaze, clamp(hz * 0.75 + lowHaze * 0.35, 0.0, 0.92));`);
-    };
-    const meshes = S.build({ sky: skyMat, neonPink: M.neonPink, neonCyan: M.neonCyan, neonViolet: M.neonViolet, neonRed: M.neonRed, sign: M.sign }, root);
-    for (const m of meshes) { m.material === skyMat || (m.material = m.material.clone(), m.material.fog = false); }
-    owned.push(skyMat);
-  }
+  /* ---------------- outer-district silhouettes (design 2d) + layered distant skyline (Session 45) ---------------- */
+  const horizon = buildHorizon(THREE, root, M, signCell, owned);
+  animated.push((dt, t) => horizon.update(t));
 
   /* ---------------- build merged static meshes ---------------- */
   const meshes = B.build(M, root, { receiveShadow: true });
