@@ -207,19 +207,26 @@ export function createAmbient({ THREE, scene, world, characterRoot, combat }) {
 
   /* ---------- Porter routine ---------- */
   const A = [-22, 12], Bp = [-18, 8];
-  const porter = { p: 0, dir: 1, wait: 1.5 };
+  const porter = { p: 0, dir: 1, wait: 1.5, pauseHold: 0 };
   let holder = null;
   function findPorter() {
     if (holder && holder.parent) return holder;
     const g = scene.getObjectByName("Story NPCs"); if (!g) return null;
     holder = g.children.find((h) => h.userData.npcId === "porter") || null; return holder;
   }
-  function enemiesNear() {
+  function enemyProximity() {
     try {
       const es = combat?.getState?.().enemies || [];
-      const h = holder; if (!h) return false;
-      return es.some((e) => e.hp > 0 && (e.alert > 0 || ["chase", "attack", "alert", "search"].includes(e.state)) && Math.hypot(e.x - h.position.x, e.z - h.position.z) < 11);
-    } catch { return false; }
+      const h = holder; if (!h) return { alertNear: false, liveNear: false };
+      let alertNear = false, liveNear = false;
+      for (const e of es) {
+        if (e.hp <= 0) continue;
+        const d = Math.hypot(e.x - h.position.x, e.z - h.position.z);
+        if (d < 13) liveNear = true;
+        if (d < 11 && (e.alert > 0 || ["chase", "attack", "alert", "search"].includes(e.state))) alertNear = true;
+      }
+      return { alertNear, liveNear };
+    } catch { return { alertNear: false, liveNear: false }; }
   }
   const SPEED = 0.9, LEN = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]);
   function updatePorter(dt) {
@@ -228,7 +235,11 @@ export function createAmbient({ THREE, scene, world, characterRoot, combat }) {
     const st = state.porter;
     const px = characterRoot.position.x, pz = characterRoot.position.z;
     const talking = !!world.story?.busy?.() && Math.hypot(px - h.position.x, pz - h.position.z) < 3.2;
-    const combatNear = enemiesNear();
+    const { alertNear, liveNear } = enemyProximity();
+    if (alertNear) porter.pauseHold = 1.6;
+    else if (!liveNear) porter.pauseHold = 0;
+    else if (porter.pauseHold > 0) porter.pauseHold = Math.max(0, porter.pauseHold - dt);
+    const combatNear = alertNear || porter.pauseHold > 0;
     st.paused = combatNear;
     let moving = false;
     if (!combatNear) {

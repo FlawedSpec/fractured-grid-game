@@ -115,7 +115,8 @@ export function createTravel({ THREE, scene, world, characterRoot, camera, contr
 #fg-travel-menu button{display:block;width:100%;min-height:52px;margin:8px 0 0;padding:10px 16px;font:600 17px var(--fg-sans,sans-serif);text-align:left;background:#241736;color:#fff;border:1px solid #7a5aa8;border-radius:12px;cursor:pointer}
 #fg-travel-menu button.tv-go{border-color:#35e3ff}
 #fg-travel-menu button.tv-close{text-align:center;background:#2c1d3f}
-#fg-travel-hint{position:fixed;top:18%;left:50%;transform:translateX(-50%);z-index:40;background:#10283aee;color:#e8fbff;border:2px solid #35e3ff;border-radius:12px;padding:10px 18px;font:600 16px var(--fg-sans,sans-serif);text-align:center;max-width:86vw}
+#fg-travel-hint{position:fixed;top:18%;left:50%;transform:translateX(-50%);z-index:40;background:#10283aee;color:#e8fbff;border:2px solid #35e3ff;border-radius:12px;padding:10px 18px;font:600 16px var(--fg-sans,sans-serif);text-align:center;max-width:86vw;pointer-events:none}
+@media(max-width:699px) and (orientation:portrait){#fg-travel-hint{top:auto;bottom:calc(212px + env(safe-area-inset-bottom));padding:7px 14px;font-size:13px;border-width:1.5px;max-width:min(82vw,280px)}}
 @media(pointer:coarse){#fg-travel-btn kbd{display:none}#fg-travel-btn{bottom:calc(292px + env(safe-area-inset-bottom))}}`;
   document.head.append(css);
   const btn = document.createElement("button"); btn.id = "fg-travel-btn"; btn.hidden = true; btn.innerHTML = "<kbd>E</kbd> Travel"; document.body.append(btn);

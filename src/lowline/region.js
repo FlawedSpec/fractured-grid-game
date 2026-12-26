@@ -235,7 +235,8 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
     { x: LANDMARKS.wall.x, z: LANDMARKS.wall.z, top: 4.5 },
     { x: LANDMARKS.market.x, z: LANDMARKS.market.z, top: 4 },
     { x: 0, z: -53, top: 11.5 },
-    { x: 0, z: -95, top: 30, cone: 0.42 } // north vista: sky and the megatower behind The Fracture
+    { x: 0, z: -95, top: 15, cone: 0.50 }, // Session 46: wider, lower north vista from Neon Plaza (desktop & phone)
+    { x: 85, z: -26, top: 11, cone: 0.34 } // Session 46: keep Skyrail Steps east/NE overlook clear
   ];
   function heightCap(x, z, hr) {
     const d = Math.hypot(x, z); let cap = 99;
@@ -312,15 +313,23 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
   }
 
   /* ---------------- boundary: shuttered blocks, fence, sealed crossing ---------------- */
+  /* Session 46: open scenic skyline sightlines north (Neon Plaza / Sealed Crossing) and east-NE (Skyrail Steps),
+     and lower the general boundary roofline so the distant cel-shaded megacity rises dramatically above the Lowline. */
   const exitAng = Math.atan2(LANDMARKS.exit.z, LANDMARKS.exit.x);
+  const skyrailOverlookAng = -0.17; // east / east-northeast from Skyrail Steps deck (37, -23)
   for (let a = 0; a < Math.PI * 2; a += 0.12 + rand() * 0.05) {
     let da = a - exitAng; da = Math.atan2(Math.sin(da), Math.cos(da));
-    if (Math.abs(da) < 0.11) continue;
+    let ds = a - skyrailOverlookAng; ds = Math.atan2(Math.sin(ds), Math.cos(ds));
+    // Wide open vista corridors north of Sealed Crossing and east of Skyrail Steps
+    if (Math.abs(da) < 0.24) continue;
+    if (Math.abs(ds) < 0.24) continue;
     const r = RADIUS + 9 + rand() * 4, x = Math.cos(a) * r, z = Math.sin(a) * r;
     const yaw = Math.atan2(-x, -z); // local +z faces the plaza
     const w = 2 * r * Math.sin(0.065) + 1, dep = 8 + rand() * 6;
     const cap = heightCap(x * 0.999, z * 0.999, w / 2);
-    let h = Math.min(14 + rand() * 18, Math.max(6, cap + 6));
+    let h = Math.min(9 + rand() * 8.5, Math.max(5.5, cap + 3));
+    if (Math.abs(da) < 0.52) h = Math.min(h, 5.5 + rand() * 3.0); // stepped north vista shoulders
+    if (Math.abs(ds) < 0.46) h = Math.min(h, 4.5 + rand() * 2.2); // lowline depot roofs below Skyrail deck eye level
     building(new Frame(x, z, yaw), w, dep, h, { shutter: true });
   }
   // fence ring at 57.6 m: posts, two rails, mesh panels; open only at the sealed gate (which is solid)
@@ -337,17 +346,20 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
     }
     B.acc("neonViolet").quad([x0, 2.38, z0], [x1, 2.38, z1], [x1, 2.42, z1], [x0, 2.42, z0], [-Math.cos(a0), 0, -Math.sin(a0)]);
   }
-  // the sealed crossing at (0,-53): a heavy gate frame with a closed shutter and dormant red seals
+  // the sealed crossing at (0,-53): Session 46 open-upper-frame sealed checkpoint gate (exact same colliders!)
+  // Heavy lower blast shutter (y=0..3.3m) + glowing red laser seal bars (y=4.05, 4.75m) leave a wide open vista window
+  // up to the slim high gantry (y=8.9..9.7m) so the North Vista Avenue, outer viaduct, and distant megacity frame cleanly.
   {
     const g = new Frame(LANDMARKS.exit.x, LANDMARKS.exit.z - 1, 0);
-    B.box(g, -7.5, -5, 0, 11, -1.5, 1.5, { side: "concreteDark", top: "roof" }, "unit");
-    B.box(g, 5, 7.5, 0, 11, -1.5, 1.5, { side: "concreteDark", top: "roof" }, "unit");
-    B.box(g, -7.5, 7.5, 8.5, 11.5, -1.6, 1.6, { side: "concrete", top: "roof" }, "unit");
-    B.box(g, -5, 5, 0, 8.5, -0.4, 0.2, { side: "shutter", top: "metal" }, { band: [0.505, 0.745] });
-    for (const y of [2.5, 5]) B.box(g, -5, 5, y, y + 0.18, 0.2, 0.35, "neonRed", "unit");
-    B.box(g, -7.6, 7.6, 11.5, 11.65, 1.6, 1.75, "neonRed", "unit");
-    for (const sx of [-1, 1]) { B.box(g, sx * 6.25 - 0.4, sx * 6.25 + 0.4, 1, 7.5, 1.5, 1.62, "neonViolet", "unit"); }
-    B.panel(g, -3, 3, 9, 11, 1.62, "sign", signCell(5));
+    B.box(g, -7.2, -5.1, 0, 9.7, -1.35, 1.35, { side: "concreteDark", top: "roof" }, "unit");
+    B.box(g, 5.1, 7.2, 0, 9.7, -1.35, 1.35, { side: "concreteDark", top: "roof" }, "unit");
+    B.box(g, -7.2, 7.2, 8.9, 9.7, -1.1, 1.1, { side: "concrete", top: "roof" }, "unit");
+    B.box(g, -5.1, 5.1, 0, 3.3, -0.35, 0.2, { side: "shutter", top: "metal" }, { band: [0.505, 0.745] });
+    for (const y of [1.2, 2.25, 3.22]) B.box(g, -5.1, 5.1, y, y + 0.14, 0.2, 0.34, "neonRed", "unit");
+    for (const y of [4.05, 4.75]) B.box(g, -5.1, 5.1, y, y + 0.09, -0.05, 0.12, "neonRed", "unit");
+    B.box(g, -7.3, 7.3, 9.7, 9.84, 1.1, 1.24, "neonRed", "unit");
+    for (const sx of [-1, 1]) { B.box(g, sx * 6.15 - 0.32, sx * 6.15 + 0.32, 1, 8.2, 1.35, 1.47, "neonViolet", "unit"); }
+    B.panel(g, -2.7, 2.7, 8.95, 10.35, 1.14, "sign", signCell(5));
     for (const x of [-3.5, -1.2, 1.2, 3.5]) { B.box(g, x - 0.5, x + 0.5, 0, 0.9, 3.0, 3.4, "metal", "unit"); B.box(g, x - 0.5, x + 0.5, 0.55, 0.7, 3.41, 3.43, "neonRed", "unit"); }
     ctag="exit",box(0, -54, 7.6, 1.8);
     for (const x of [-3.5, -1.2, 1.2, 3.5]) ctag="exitbar",box(x, -50.8, 0.5, 0.25);
@@ -645,11 +657,11 @@ export function buildLowline({ THREE, renderer, toonGradient, quality = "high", 
     {
       const gz0 = S.z0 - 0.25, gz1 = S.z1 + 0.25;
       for (const z of [gz0, gz1 - 0.22]) {
-        B.box(f, D.x0 - 0.05, D.x0 + 0.3, D.y, D.y + 3.0, z, z + 0.22, "metal", "unit");
-        B.box(f, D.x0 - 0.07, D.x0 + 0.32, D.y + 2.55, D.y + 2.62, z - 0.01, z + 0.23, "neonCyan", "unit");
+        B.box(f, D.x0 - 0.05, D.x0 + 0.3, D.y, D.y + 4.45, z, z + 0.22, "metal", "unit");
+        B.box(f, D.x0 - 0.07, D.x0 + 0.32, D.y + 3.95, D.y + 4.02, z - 0.01, z + 0.23, "neonCyan", "unit");
       }
-      B.box(f, D.x0 - 0.08, D.x0 + 0.34, D.y + 3.0, D.y + 3.28, gz0 - 0.05, gz1 + 0.05, "metal", "unit");
-      B.box(f, D.x0 - 0.1, D.x0 + 0.36, D.y + 2.92, D.y + 3.0, gz0 - 0.02, gz1 + 0.02, "neonCyan", "unit");
+      B.box(f, D.x0 - 0.08, D.x0 + 0.34, D.y + 4.45, D.y + 4.72, gz0 - 0.05, gz1 + 0.05, "metal", "unit");
+      B.box(f, D.x0 - 0.1, D.x0 + 0.36, D.y + 4.38, D.y + 4.46, gz0 - 0.02, gz1 + 0.02, "neonCyan", "unit");
       // relay console against the east railing, facing the stair
       const kx = D.x1 - 0.75, kz = cz + 1.9;
       B.box(f, kx - 0.45, kx + 0.4, D.y, D.y + 1.15, kz - 0.7, kz + 0.7, { side: "dark", top: "metal" }, "unit");

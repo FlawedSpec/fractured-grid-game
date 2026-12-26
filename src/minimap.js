@@ -44,7 +44,7 @@ export function createMinimap({ world, characterRoot, camera, quests, combat, sh
 #fg-minimap .mm-leg i.n{background:#c57bff}
 #fg-minimap .mm-leg i.q{background:#ffffff;box-shadow:0 0 5px #35e3ff;transform:rotate(45deg);border-radius:1px}
 @media(max-width:699px),(pointer:coarse){
-  #fg-minimap{top:128px;right:max(8px,env(safe-area-inset-right));width:86px;padding:4px;border-radius:12px;cursor:pointer}
+  #fg-minimap{top:calc(max(10px,env(safe-area-inset-top)) + 122px);right:max(10px,env(safe-area-inset-right));width:78px;padding:3px;border-radius:11px;cursor:pointer}
   #fg-minimap .mm-leg{display:none}
   #fg-minimap .mm-loc{font-size:8.5px;letter-spacing:.05em}
   #fg-minimap .mm-n{display:none}

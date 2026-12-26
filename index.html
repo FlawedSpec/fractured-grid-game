@@ -88,7 +88,7 @@
     }
     :root { --fg-sans:"Source Sans 3",system-ui,sans-serif; --fg-serif:"Cormorant Garamond",Georgia,serif; --fg-glass:rgba(13,10,24,.48); --fg-line:rgba(220,207,255,.26); --fg-ink:#f5efff; --fg-accent:#a9eceb; }
     #world-hud { width:min(250px,calc(100vw - 80px)); padding:9px 11px; gap:2px; border-radius:8px; background:var(--fg-glass); border-color:var(--fg-line); font:400 12px/1.25 var(--fg-sans); }
-    @media(max-width:699px){ #world-hud{ width:min(220px,calc(100vw - 76px)); } .fg-tracker{ width:min(200px,calc(100vw - 76px)); } }
+    @media(max-width:699px){ #world-hud{ top:max(10px,env(safe-area-inset-top)); left:max(10px,env(safe-area-inset-left)); width:min(198px,calc(100vw - 74px)); padding:5px 9px; gap:1px; } #world-hud .world-compass{ display:none; } #world-hud strong{ font-size:11.5px; line-height:1.2; } #world-hud #world-character{ font-size:10.5px; opacity:.82; } #hud-settings-wrap{ top:max(10px,env(safe-area-inset-top)); right:max(10px,env(safe-area-inset-right)); } .fg-tracker{ width:min(196px,calc(100vw - 150px)); } }
     #world-hud strong { font-size:12px; font-weight:600; letter-spacing:.04em; }
     #world-character { color:var(--fg-accent); }
     .world-compass { display:flex; align-items:center; gap:7px; color:#c4b6dc; font-size:10px; letter-spacing:.15em; }
